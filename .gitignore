@@ -1,0 +1,40 @@
+# Secrets & local environments
+.env
+.env.*
+!.env.example
+*secrets*.json
+*.apk
+*.xapk
+*.db
+*.sqlite3
+
+# Local reverse-engineering artifacts
+com.zeekr.overseas/
+zeekr_classes.json
+zeekr_manifest.json
+zeekr_strings_*.json
+
+# Python / Virtualenv / Tooling
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+dist/
+build/
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Local runtime data
+data/
+logs/
+*.log
+
+# IDE
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
