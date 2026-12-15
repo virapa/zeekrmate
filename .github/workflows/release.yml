@@ -1,0 +1,114 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*.*.*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Optional version tag override (e.g. v0.1.0)"
+        required: false
+        default: ""
+
+permissions:
+  contents: write
+  packages: write
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install dependencies
+        run: pip install -e ".[dev]"
+
+      - name: Lint & unit tests
+        run: |
+          ruff check src tests alembic
+          ruff format --check src tests
+          pytest tests/ --ignore=tests/integration -v
+
+  publish-images-and-release:
+    needs: verify
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: docker/setup-qemu-action@v3
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Login to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Extract metadata for zeekrmate
+        id: meta-core
+        uses: docker/metadata-action@v5
+        with:
+          images: ghcr.io/virapa/zeekrmate
+          tags: |
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+            type=semver,pattern={{major}}
+            type=raw,value=latest,enable={{is_default_branch || startsWith(github.ref, 'refs/tags/v')}}
+
+      - name: Extract metadata for zeekrmate-grafana
+        id: meta-grafana
+        uses: docker/metadata-action@v5
+        with:
+          images: ghcr.io/virapa/zeekrmate-grafana
+          tags: |
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+            type=semver,pattern={{major}}
+            type=raw,value=latest,enable={{is_default_branch || startsWith(github.ref, 'refs/tags/v')}}
+
+      - name: Build and push ghcr.io/virapa/zeekrmate
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ./Dockerfile
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.meta-core.outputs.tags }}
+          labels: |
+            ${{ steps.meta-core.outputs.labels }}
+            org.opencontainers.image.source=https://github.com/virapa/zeekrmate
+            org.opencontainers.image.licenses=MIT
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Build and push ghcr.io/virapa/zeekrmate-grafana
+        uses: docker/build-push-action@v6
+        with:
+          context: ./grafana
+          file: ./grafana/Dockerfile
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.meta-grafana.outputs.tags }}
+          labels: |
+            ${{ steps.meta-grafana.outputs.labels }}
+            org.opencontainers.image.source=https://github.com/virapa/zeekrmate
+            org.opencontainers.image.licenses=MIT
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Create GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: |
+            docker-compose.yml
+            .env.example
