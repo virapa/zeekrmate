@@ -1,0 +1,82 @@
+{% extends "base.html" %}
+{% block title %}{{ 'Editar' if geofence else 'Nueva' }} Geocerca — ZeekrMate{% endblock %}
+{% block content %}
+<div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+  <div class="card p-6">
+    <h1 class="text-xl font-semibold text-white mb-4">{{ 'Editar' if geofence else 'Nueva' }} Geocerca</h1>
+    <form method="post" action="{{ '/geo-fences/' ~ geofence.id if geofence else '/geo-fences' }}" class="space-y-4 text-sm">
+      <div>
+        <label class="block text-xs text-slate-400 mb-1">Nombre</label>
+        <input name="name" value="{{ geofence.name if geofence else '' }}" placeholder="Casa" class="w-full rounded-lg bg-slate-900 border border-slate-700 px-3 py-2 text-white" required />
+      </div>
+      <div class="grid grid-cols-2 gap-3">
+        <div>
+          <label class="block text-xs text-slate-400 mb-1">Latitud</label>
+          <input id="lat-input" name="latitude" type="number" step="0.000001" value="{{ initial_lat }}" class="w-full rounded-lg bg-slate-900 border border-slate-700 px-3 py-2 text-white font-mono" required />
+        </div>
+        <div>
+          <label class="block text-xs text-slate-400 mb-1">Longitud</label>
+          <input id="lon-input" name="longitude" type="number" step="0.000001" value="{{ initial_lng }}" class="w-full rounded-lg bg-slate-900 border border-slate-700 px-3 py-2 text-white font-mono" required />
+        </div>
+      </div>
+      <div>
+        <label class="block text-xs text-slate-400 mb-1">Radio (metros): <span id="radius-label">{{ geofence.radius if geofence else 75 }}</span> m</label>
+        <input id="radius-input" name="radius" type="range" min="15" max="1000" step="5" value="{{ geofence.radius if geofence else 75 }}" class="w-full" />
+      </div>
+      <div class="grid grid-cols-3 gap-3">
+        <div>
+          <label class="block text-xs text-slate-400 mb-1">Facturación</label>
+          <select name="billing_type" class="w-full rounded-lg bg-slate-900 border border-slate-700 px-2.5 py-2 text-white">
+            <option value="per_kwh" {% if not geofence or geofence.billing_type == 'per_kwh' %}selected{% endif %}>{{ currency }} / kWh</option>
+            <option value="per_minute" {% if geofence and geofence.billing_type == 'per_minute' %}selected{% endif %}>{{ currency }} / min</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-xs text-slate-400 mb-1">Coste unitario ({{ currency }})</label>
+          <input name="cost_per_unit" type="number" step="0.0001" value="{{ geofence.cost_per_unit if geofence and geofence.cost_per_unit is not none else '' }}" placeholder="0.15" class="w-full rounded-lg bg-slate-900 border border-slate-700 px-3 py-2 text-white" />
+        </div>
+        <div>
+          <label class="block text-xs text-slate-400 mb-1">Fijo sesión ({{ currency }})</label>
+          <input name="session_fee" type="number" step="0.01" value="{{ geofence.session_fee if geofence and geofence.session_fee is not none else '' }}" placeholder="0.00" class="w-full rounded-lg bg-slate-900 border border-slate-700 px-3 py-2 text-white" />
+        </div>
+      </div>
+      <label class="flex items-center gap-2 text-xs text-slate-300">
+        <input type="checkbox" name="recalculate" value="1" checked />
+        <span>Recalcular costes de cargas pasadas dentro de esta geocerca</span>
+      </label>
+      <div class="flex gap-3">
+        <button type="submit" class="px-5 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-semibold">Guardar</button>
+        <a href="/geo-fences" class="px-4 py-2 rounded-lg bg-slate-800 text-slate-200">Cancelar</a>
+      </div>
+    </form>
+  </div>
+
+  <div class="card p-3">
+    <div id="gf-map" class="w-full h-96 rounded-lg"></div>
+  </div>
+</div>
+
+<script>
+  const latEl = document.getElementById('lat-input');
+  const lonEl = document.getElementById('lon-input');
+  const radEl = document.getElementById('radius-input');
+  const radLabel = document.getElementById('radius-label');
+
+  const map = L.map('gf-map').setView([parseFloat(latEl.value), parseFloat(lonEl.value)], 16);
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19 }).addTo(map);
+
+  const marker = L.marker([parseFloat(latEl.value), parseFloat(lonEl.value)], { draggable: true }).addTo(map);
+  const circle = L.circle([parseFloat(latEl.value), parseFloat(lonEl.value)], { radius: parseInt(radEl.value, 10), color: '#f59e0b' }).addTo(map);
+
+  marker.on('dragend', () => {
+    const pos = marker.getLatLng();
+    latEl.value = pos.lat.toFixed(6);
+    lonEl.value = pos.lng.toFixed(6);
+    circle.setLatLng(pos);
+  });
+  radEl.addEventListener('input', () => {
+    radLabel.textContent = radEl.value;
+    circle.setRadius(parseInt(radEl.value, 10));
+  });
+</script>
+{% endblock %}

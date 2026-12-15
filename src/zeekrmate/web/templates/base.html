@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="es" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>{% block title %}ZeekrMate{% endblock %}</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/htmx.org@2.0.4"></script>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <style>
+    body { background: #0b0f19; color: #e2e8f0; font-family: system-ui, -apple-system, sans-serif; }
+    .card { background: #131a2a; border: 1px solid #222d44; border-radius: 0.75rem; }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+  <header class="border-b border-slate-800 bg-slate-900/80 backdrop-blur">
+    <div class="max-w-7xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-4">
+      <a href="/" class="flex items-center gap-2 font-bold text-lg tracking-tight text-white">
+        <span class="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-amber-500 text-slate-950 font-black">Z</span>
+        <span>ZeekrMate</span>
+      </a>
+      <nav class="flex flex-wrap items-center gap-2 text-sm">
+        <a href="/" class="px-3 py-1.5 rounded-lg {% if active_path == '/' %}bg-amber-500/20 text-amber-300{% else %}text-slate-300 hover:bg-slate-800{% endif %}">Dashboard</a>
+        <a href="/geo-fences" class="px-3 py-1.5 rounded-lg {% if active_path.startswith('/geo-fences') %}bg-amber-500/20 text-amber-300{% else %}text-slate-300 hover:bg-slate-800{% endif %}">Geocercas</a>
+        <a href="/charges" class="px-3 py-1.5 rounded-lg {% if active_path.startswith('/charge') %}bg-amber-500/20 text-amber-300{% else %}text-slate-300 hover:bg-slate-800{% endif %}">Cargas</a>
+        <a href="/accounts" class="px-3 py-1.5 rounded-lg {% if active_path.startswith('/accounts') %}bg-amber-500/20 text-amber-300{% else %}text-slate-300 hover:bg-slate-800{% endif %}">Cuentas</a>
+        <a href="/settings" class="px-3 py-1.5 rounded-lg {% if active_path.startswith('/settings') %}bg-amber-500/20 text-amber-300{% else %}text-slate-300 hover:bg-slate-800{% endif %}">Ajustes</a>
+        <a href="{{ grafana_url }}" target="_blank" rel="noopener" class="px-3 py-1.5 rounded-lg bg-slate-800 text-sky-300 hover:bg-slate-700">Grafana ↗</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="max-w-7xl w-full mx-auto px-4 py-6 flex-1">
+    {% if message %}
+    <div class="mb-4 rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-200">{{ message }}</div>
+    {% endif %}
+    {% if error %}
+    <div class="mb-4 rounded-lg border border-rose-500/40 bg-rose-500/10 px-4 py-3 text-sm text-rose-200">{{ error }}</div>
+    {% endif %}
+    {% block content %}{% endblock %}
+  </main>
+</body>
+</html>

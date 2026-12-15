@@ -1,0 +1,211 @@
+"""End-to-end tests for FastAPI administration Web UI and JSON endpoints."""
+
+import json
+from datetime import UTC, datetime
+from decimal import Decimal
+from types import SimpleNamespace
+
+import httpx
+import pytest
+
+from zeekrmate.config import AppConfig
+from zeekrmate.db.base import Base, create_engine_and_sessionmaker
+from zeekrmate.db.models import Car, CarSettings, ChargingProcess, Position
+from zeekrmate.web.app import create_app
+
+
+class FakeClientForWeb:
+    def __init__(self, **kwargs):
+        self.logged_in = False
+        self.region_code = "EU"
+
+    def login(self, relogin: bool = False):
+        self.logged_in = True
+
+    def export_session(self):
+        return {"bearer_token": "tok-web", "region_code": "EU"}
+
+    def get_vehicle_list(self):
+        return [
+            SimpleNamespace(
+                vin="L6T79Z1E000000777",
+                data={"vehicleName": "Mi 7X LR", "vehicleModel": "Zeekr 7X Long Range"},
+            )
+        ]
+
+    def get_vehicle_status(self, vin: str):
+        return {}
+
+    def get_vehicle_charging_status(self, vin: str):
+        return {}
+
+    def get_journey_log(self, vin: str, **kwargs):
+        return {"data": []}
+
+    def get_trip_trackpoints(self, vin: str, report_time: int, trip_id: int):
+        return {"trackPoints": []}
+
+
+@pytest.mark.asyncio
+async def test_web_ui_full_flows():
+    engine, sf = create_engine_and_sessionmaker("sqlite+aiosqlite:///:memory:")
+    async with engine.begin() as conn:
+        await conn.run_sync(Base.metadata.create_all)
+
+    cfg = AppConfig(
+        encryption_key="test-key-web",
+        enable_worker=False,
+        mqtt_enabled=False,
+        grafana_url="http://localhost:3001",
+    )
+    app = create_app(config=cfg, session_factory=sf, client_factory=FakeClientForWeb)
+
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+        # 1. Healthcheck
+        r_health = await client.get("/healthz")
+        assert r_health.status_code == 200
+        assert r_health.json()["status"] == "ok"
+
+        # 2. Empty dashboard
+        r_home = await client.get("/")
+        assert r_home.status_code == 200
+        assert "ZeekrMate" in r_home.text
+
+        # 3. Onboard Zeekr account via JSON secrets
+        secrets_json = json.dumps(
+            {
+                "hmac_access_key": "ak",
+                "hmac_secret_key": "sk",
+                "password_public_key": "pk",
+                "vin_key": "vk",
+                "vin_iv": "viv",
+            }
+        )
+        r_acc = await client.post(
+            "/accounts",
+            data={
+                "label": "Cuenta Sec",
+                "username": "sec@example.com",
+                "password": "pw",
+                "country_code": "ES",
+                "secrets_json": secrets_json,
+            },
+            follow_redirects=False,
+        )
+        assert r_acc.status_code == 303
+        assert (
+            "Veh%C3%ADculos" in r_acc.headers["location"]
+            or "Conectado" in r_acc.headers["location"]
+        )
+
+        # 4. API v1 vehicles reflects synced Zeekr 7X LR
+        r_api = await client.get("/api/v1/vehicles")
+        assert r_api.status_code == 200
+        vehicles = r_api.json()
+        assert len(vehicles) == 1
+        assert vehicles[0]["vin"] == "L6T79Z1E000000777"
+        car_id = vehicles[0]["id"]
+
+        # 5. Car partial card
+        r_part = await client.get(f"/partials/car/{car_id}")
+        assert r_part.status_code == 200
+        assert "Mi 7X LR" in r_part.text
+
+        # 6. Insert a charging process and create geofence recalculating cost
+        async with sf() as session:
+            pos = Position(
+                car_id=car_id,
+                date=datetime(2026, 12, 15, 10, 0, tzinfo=UTC),
+                latitude=Decimal("40.416775"),
+                longitude=Decimal("-3.703790"),
+            )
+            session.add(pos)
+            await session.flush()
+            cp = ChargingProcess(
+                car_id=car_id,
+                position_id=pos.id,
+                start_date=datetime(2026, 12, 15, 10, 0, tzinfo=UTC),
+                end_date=datetime(2026, 12, 15, 11, 0, tzinfo=UTC),
+                charge_energy_added=Decimal("30.000"),
+                charge_energy_used=Decimal("30.000"),
+                duration_min=60,
+            )
+            session.add(cp)
+            await session.commit()
+            cp_id = cp.id
+
+        r_gf = await client.post(
+            "/geo-fences",
+            data={
+                "name": "Casa",
+                "latitude": "40.416775",
+                "longitude": "-3.703790",
+                "radius": "75",
+                "billing_type": "per_kwh",
+                "cost_per_unit": "0.15",
+                "session_fee": "0.50",
+                "recalculate": "1",
+            },
+            follow_redirects=False,
+        )
+        assert r_gf.status_code == 303
+
+        r_charges = await client.get("/charges")
+        assert r_charges.status_code == 200
+        assert "5.00" in r_charges.text  # 30 * 0.15 + 0.50 = 5.00
+
+        # 7. Manual charge cost override
+        r_override = await client.post(
+            f"/charge-cost/{cp_id}",
+            data={"cost": "6.25", "charge_energy_used": "31.000"},
+            follow_redirects=False,
+        )
+        assert r_override.status_code == 303
+
+        # 8. Global & car settings
+        r_set_g = await client.post(
+            "/settings/global",
+            data={
+                "unit_of_length": "km",
+                "unit_of_temperature": "C",
+                "unit_of_pressure": "bar",
+                "preferred_range": "rated",
+                "currency": "EUR",
+                "grafana_url": "http://localhost:3001",
+                "base_url": "http://localhost:4000",
+                "language": "es",
+            },
+            follow_redirects=False,
+        )
+        assert r_set_g.status_code == 303
+
+        r_set_c = await client.post(
+            f"/settings/car/{car_id}",
+            data={
+                "name": "Zeekr 7X LR Casa",
+                "preset_key": "zeekr_7x_lr",
+                "apply_preset": "1",
+                "drive_side": "lhd",
+                "poll_active_s": "15",
+                "poll_online_s": "60",
+                "poll_asleep_s": "300",
+                "suspend_after_idle_min": "15",
+                "enabled": "1",
+            },
+            follow_redirects=False,
+        )
+        assert r_set_c.status_code == 303
+
+        r_settings = await client.get("/settings")
+        assert r_settings.status_code == 200
+        assert "Zeekr 7X LR Casa" in r_settings.text
+
+        # Ensure CarSettings persisted
+        async with sf() as session:
+            c = await session.get(Car, car_id)
+            cs = await session.get(CarSettings, c.settings_id)
+            assert cs.poll_active_s == 15
+            assert cs.max_dc_charge_kw == 400
+
+    await engine.dispose()

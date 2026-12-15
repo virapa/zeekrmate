@@ -1,0 +1,167 @@
+{% extends "base.html" %}
+{% block title %}Ajustes — ZeekrMate{% endblock %}
+{% block content %}
+<div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+  <div class="card p-6 space-y-4">
+    <h1 class="text-xl font-semibold text-white">Ajustes Globales</h1>
+    <form method="post" action="/settings/global" class="space-y-3 text-sm">
+      <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+        <div>
+          <label class="block text-xs text-slate-400 mb-1">Distancia</label>
+          <select name="unit_of_length" class="w-full rounded-lg bg-slate-900 border border-slate-700 px-2.5 py-2 text-white">
+            <option value="km" {% if settings.unit_of_length == 'km' %}selected{% endif %}>km</option>
+            <option value="mi" {% if settings.unit_of_length == 'mi' %}selected{% endif %}>mi</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-xs text-slate-400 mb-1">Temperatura</label>
+          <select name="unit_of_temperature" class="w-full rounded-lg bg-slate-900 border border-slate-700 px-2.5 py-2 text-white">
+            <option value="C" {% if settings.unit_of_temperature == 'C' %}selected{% endif %}>°C</option>
+            <option value="F" {% if settings.unit_of_temperature == 'F' %}selected{% endif %}>°F</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-xs text-slate-400 mb-1">Presión</label>
+          <select name="unit_of_pressure" class="w-full rounded-lg bg-slate-900 border border-slate-700 px-2.5 py-2 text-white">
+            <option value="bar" {% if settings.unit_of_pressure == 'bar' %}selected{% endif %}>bar</option>
+            <option value="psi" {% if settings.unit_of_pressure == 'psi' %}selected{% endif %}>psi</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-xs text-slate-400 mb-1">Moneda</label>
+          <input name="currency" value="{{ settings.currency }}" class="w-full rounded-lg bg-slate-900 border border-slate-700 px-2.5 py-2 text-white uppercase" />
+        </div>
+      </div>
+      <div class="grid grid-cols-2 gap-3">
+        <div>
+          <label class="block text-xs text-slate-400 mb-1">Autonomía preferida</label>
+          <select name="preferred_range" class="w-full rounded-lg bg-slate-900 border border-slate-700 px-2.5 py-2 text-white">
+            <option value="rated" {% if settings.preferred_range == 'rated' %}selected{% endif %}>Rated (Dinámica)</option>
+            <option value="ideal" {% if settings.preferred_range == 'ideal' %}selected{% endif %}>Ideal</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-xs text-slate-400 mb-1">Idioma</label>
+          <input name="language" value="{{ settings.language }}" class="w-full rounded-lg bg-slate-900 border border-slate-700 px-2.5 py-2 text-white" />
+        </div>
+      </div>
+      <div>
+        <label class="block text-xs text-slate-400 mb-1">URL de Grafana</label>
+        <input name="grafana_url" value="{{ settings.grafana_url or grafana_url }}" class="w-full rounded-lg bg-slate-900 border border-slate-700 px-3 py-2 text-white" />
+      </div>
+      <div>
+        <label class="block text-xs text-slate-400 mb-1">URL Base ZeekrMate</label>
+        <input name="base_url" value="{{ settings.base_url or '' }}" class="w-full rounded-lg bg-slate-900 border border-slate-700 px-3 py-2 text-white" />
+      </div>
+      <button type="submit" class="px-5 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-semibold">Guardar Globales</button>
+    </form>
+  </div>
+
+  <div class="card p-6 space-y-4">
+    <h2 class="text-xl font-semibold text-white">Estado de Integraciones</h2>
+    <div class="space-y-2 text-sm">
+      <div class="flex justify-between py-2 border-b border-slate-800">
+        <span class="text-slate-400">MQTT Broker ({{ mqtt_stats.host }}:{{ mqtt_stats.port }})</span>
+        <span class="font-medium {% if mqtt_stats.connected %}text-emerald-300{% else %}text-amber-300{% endif %}">
+          {{ 'Conectado' if mqtt_stats.connected else ('Deshabilitado' if not mqtt_stats.enabled else 'Reconectando...') }}
+        </span>
+      </div>
+      <div class="flex justify-between py-2 border-b border-slate-800">
+        <span class="text-slate-400">Home Assistant Discovery</span>
+        <span class="text-white">{{ 'Activo' if mqtt_stats.ha_discovery else 'Desactivado' }}</span>
+      </div>
+      <div class="flex justify-between py-2 border-b border-slate-800">
+        <span class="text-slate-400">Tópicos publicados en sesión</span>
+        <span class="text-white">{{ mqtt_stats.published_topics }}</span>
+      </div>
+      <div class="flex justify-between py-2">
+        <span class="text-slate-400">Cuentas Zeekr registradas</span>
+        <span class="text-white">{{ accounts|length }}</span>
+      </div>
+    </div>
+  </div>
+</div>
+
+{% if car_rows %}
+<div class="mt-6 space-y-4">
+  <h2 class="text-xl font-semibold text-white">Ajustes por Vehículo</h2>
+  {% for car, ccfg in car_rows %}
+  <div class="card p-6">
+    <form method="post" action="/settings/car/{{ car.id }}" class="space-y-4 text-sm">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="font-semibold text-white">{{ car.name or car.vin }} <span class="text-xs font-mono text-slate-400 ml-2">{{ car.vin }}</span></div>
+        <label class="flex items-center gap-2 text-xs text-slate-300">
+          <input type="checkbox" name="enabled" value="1" {% if ccfg.enabled %}checked{% endif %} />
+          <span>Logging habilitado</span>
+        </label>
+      </div>
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <div>
+          <label class="block text-xs text-slate-400 mb-1">Nombre</label>
+          <input name="name" value="{{ car.name or '' }}" class="w-full rounded-lg bg-slate-900 border border-slate-700 px-3 py-2 text-white" />
+        </div>
+        <div>
+          <label class="block text-xs text-slate-400 mb-1">Preset Modelo</label>
+          <select name="preset_key" class="w-full rounded-lg bg-slate-900 border border-slate-700 px-2.5 py-2 text-white">
+            {% for pkey, p in presets.items() %}
+            <option value="{{ pkey }}" {% if ccfg.preset_key == pkey %}selected{% endif %}>{{ p.label }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="flex items-end">
+          <label class="flex items-center gap-2 text-xs text-amber-300 pb-2">
+            <input type="checkbox" name="apply_preset" value="1" />
+            <span>Aplicar valores del preset seleccionado</span>
+          </label>
+        </div>
+      </div>
+      <div class="grid grid-cols-2 sm:grid-cols-6 gap-3">
+        <div>
+          <label class="block text-xs text-slate-400 mb-1">kWh útiles</label>
+          <input name="usable_kwh_new" value="{{ ccfg.usable_kwh_new or '94.00' }}" class="w-full rounded bg-slate-900 border border-slate-700 px-2.5 py-1.5 text-white" />
+        </div>
+        <div>
+          <label class="block text-xs text-slate-400 mb-1">Max DC (kW)</label>
+          <input name="max_dc_charge_kw" type="number" value="{{ ccfg.max_dc_charge_kw }}" class="w-full rounded bg-slate-900 border border-slate-700 px-2.5 py-1.5 text-white" />
+        </div>
+        <div>
+          <label class="block text-xs text-slate-400 mb-1">Max AC (kW)</label>
+          <input name="max_ac_charge_kw" type="number" value="{{ ccfg.max_ac_charge_kw }}" class="w-full rounded bg-slate-900 border border-slate-700 px-2.5 py-1.5 text-white" />
+        </div>
+        <div>
+          <label class="block text-xs text-slate-400 mb-1">Poll Activo (s)</label>
+          <input name="poll_active_s" type="number" value="{{ ccfg.poll_active_s }}" class="w-full rounded bg-slate-900 border border-slate-700 px-2.5 py-1.5 text-white" />
+        </div>
+        <div>
+          <label class="block text-xs text-slate-400 mb-1">Poll Online (s)</label>
+          <input name="poll_online_s" type="number" value="{{ ccfg.poll_online_s }}" class="w-full rounded bg-slate-900 border border-slate-700 px-2.5 py-1.5 text-white" />
+        </div>
+        <div>
+          <label class="block text-xs text-slate-400 mb-1">Poll Dormido (s)</label>
+          <input name="poll_asleep_s" type="number" value="{{ ccfg.poll_asleep_s }}" class="w-full rounded bg-slate-900 border border-slate-700 px-2.5 py-1.5 text-white" />
+        </div>
+      </div>
+      <div class="grid grid-cols-2 sm:grid-cols-3 gap-3 items-center">
+        <div>
+          <label class="block text-xs text-slate-400 mb-1">Volante</label>
+          <select name="drive_side" class="w-full rounded bg-slate-900 border border-slate-700 px-2.5 py-1.5 text-white">
+            <option value="lhd" {% if ccfg.drive_side == 'lhd' %}selected{% endif %}>Izquierda (LHD)</option>
+            <option value="rhd" {% if ccfg.drive_side == 'rhd' %}selected{% endif %}>Derecha (RHD)</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-xs text-slate-400 mb-1">Suspender tras idle (min)</label>
+          <input name="suspend_after_idle_min" type="number" value="{{ ccfg.suspend_after_idle_min }}" class="w-full rounded bg-slate-900 border border-slate-700 px-2.5 py-1.5 text-white" />
+        </div>
+        <label class="flex items-center gap-2 text-xs text-slate-300 pt-4">
+          <input type="checkbox" name="lfp_battery" value="1" {% if ccfg.lfp_battery %}checked{% endif %} />
+          <span>Química LFP</span>
+        </label>
+      </div>
+      <button type="submit" class="px-4 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-semibold">Guardar Vehículo</button>
+    </form>
+  </div>
+  {% endfor %}
+</div>
+{% endif %}
+{% endblock %}
