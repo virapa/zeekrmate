@@ -19,8 +19,16 @@
           <input name="username" type="email" placeholder="zeekrmate@ejemplo.com" class="w-full rounded-lg bg-slate-900 border border-slate-700 px-3 py-2 text-white" required />
         </div>
         <div>
-          <label class="block text-xs text-slate-400 mb-1">País (ISO)</label>
-          <input name="country_code" value="{{ default_country_code }}" class="w-full rounded-lg bg-slate-900 border border-slate-700 px-3 py-2 text-white uppercase" required />
+          <label class="block text-xs text-slate-400 mb-1">País</label>
+          <select name="country_code" class="w-full rounded-lg bg-slate-900 border border-slate-700 px-3 py-2 text-white" required>
+            {% for group_label, countries in country_groups %}
+            <optgroup label="{{ group_label }}">
+              {% for code, label in countries %}
+              <option value="{{ code }}" {% if code == default_country_code %}selected{% endif %}>{{ label }}</option>
+              {% endfor %}
+            </optgroup>
+            {% endfor %}
+          </select>
         </div>
       </div>
       <div>

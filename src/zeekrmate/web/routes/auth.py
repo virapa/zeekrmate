@@ -26,6 +26,65 @@ from zeekrmate.zeekr.types import ApkSecrets
 
 router = APIRouter()
 
+ZEEKR_COUNTRY_GROUPS: list[tuple[str, list[tuple[str, str]]]] = [
+    (
+        "Europa (EU)",
+        [
+            ("ES", "España (ES)"),
+            ("SE", "Suecia (SE)"),
+            ("NL", "Países Bajos (NL)"),
+            ("NO", "Noruega (NO)"),
+            ("DE", "Alemania (DE)"),
+            ("DK", "Dinamarca (DK)"),
+            ("CH", "Suiza (CH)"),
+            ("BE", "Bélgica (BE)"),
+            ("FR", "Francia (FR)"),
+            ("IT", "Italia (IT)"),
+            ("PT", "Portugal (PT)"),
+            ("AT", "Austria (AT)"),
+            ("GR", "Grecia (GR)"),
+            ("PL", "Polonia (PL)"),
+            ("GB", "Reino Unido (GB)"),
+        ],
+    ),
+    (
+        "Asia-Pacífico / Oceanía (SEA)",
+        [
+            ("AU", "Australia (AU)"),
+            ("NZ", "Nueva Zelanda (NZ)"),
+            ("TH", "Tailandia (TH)"),
+            ("SG", "Singapur (SG)"),
+            ("MY", "Malasia (MY)"),
+            ("PH", "Filipinas (PH)"),
+            ("ID", "Indonesia (ID)"),
+            ("HK", "Hong Kong (HK)"),
+            ("KZ", "Kazajistán (KZ)"),
+        ],
+    ),
+    (
+        "Oriente Medio (UAE)",
+        [
+            ("AE", "Emiratos Árabes Unidos (AE)"),
+            ("SA", "Arabia Saudí (SA)"),
+            ("QA", "Catar (QA)"),
+            ("KW", "Kuwait (KW)"),
+            ("BH", "Baréin (BH)"),
+            ("IL", "Israel (IL)"),
+        ],
+    ),
+    (
+        "Latinoamérica (LA)",
+        [
+            ("MX", "México (MX)"),
+            ("BR", "Brasil (BR)"),
+            ("CO", "Colombia (CO)"),
+            ("CR", "Costa Rica (CR)"),
+            ("UY", "Uruguay (UY)"),
+            ("CL", "Chile (CL)"),
+        ],
+    ),
+]
+
 
 def _load_env_secrets_if_configured(config: AppConfig) -> dict[str, Any] | None:
     if not config.zeekr_secrets_file:
@@ -58,7 +117,8 @@ async def list_accounts(
             gsettings,
             accounts=accounts,
             has_secrets_file=has_secrets_file,
-            default_country_code=cfg.default_country_code,
+            country_groups=ZEEKR_COUNTRY_GROUPS,
+            default_country_code=(cfg.default_country_code or "ES").upper(),
             error=request.query_params.get("error"),
             message=request.query_params.get("message"),
         ),

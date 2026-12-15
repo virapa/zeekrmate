@@ -72,6 +72,13 @@ async def test_web_ui_full_flows():
         assert r_home.status_code == 200
         assert "ZeekrMate" in r_home.text
 
+        # 2.5 Accounts page shows grouped country selector
+        r_acc_page = await client.get("/accounts")
+        assert r_acc_page.status_code == 200
+        assert '<select name="country_code"' in r_acc_page.text
+        assert "<optgroup" in r_acc_page.text
+        assert '<option value="ES" selected>' in r_acc_page.text
+
         # 3. Onboard Zeekr account via JSON secrets
         secrets_json = json.dumps(
             {
