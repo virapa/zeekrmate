@@ -7,7 +7,7 @@ name = "zeekrmate"
 version = "0.1.0"
 description = "Self-hosted data logger, analytics & Home Assistant bridge for Zeekr EVs, inspired by TeslaMate."
 readme = "README.md"
-license = {text = "MIT"}
+license = "MIT"
 requires-python = ">=3.12"
 authors = [
     {name = "virapa"}
