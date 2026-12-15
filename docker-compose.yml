@@ -1,0 +1,83 @@
+services:
+  zeekrmate:
+    image: ghcr.io/virapa/zeekrmate:latest
+    container_name: zeekrmate
+    restart: unless-stopped
+    environment:
+      - ENCRYPTION_KEY=${ENCRYPTION_KEY:?Set ENCRYPTION_KEY in .env}
+      - DATABASE_USER=${DATABASE_USER:-zeekrmate}
+      - DATABASE_PASS=${DATABASE_PASS:?Set DATABASE_PASS in .env}
+      - DATABASE_NAME=${DATABASE_NAME:-zeekrmate}
+      - DATABASE_HOST=${DATABASE_HOST:-database}
+      - DATABASE_PORT=${DATABASE_PORT:-5432}
+      - MQTT_ENABLED=${MQTT_ENABLED:-true}
+      - MQTT_HOST=${MQTT_HOST:-mosquitto}
+      - MQTT_PORT=${MQTT_PORT:-1883}
+      - MQTT_USERNAME=${MQTT_USERNAME:-}
+      - MQTT_PASSWORD=${MQTT_PASSWORD:-}
+      - MQTT_NAMESPACE=${MQTT_NAMESPACE:-zeekrmate}
+      - HA_DISCOVERY_ENABLED=${HA_DISCOVERY_ENABLED:-true}
+      - HA_DISCOVERY_PREFIX=${HA_DISCOVERY_PREFIX:-homeassistant}
+      - DEFAULT_CURRENCY=${DEFAULT_CURRENCY:-EUR}
+      - DEFAULT_COUNTRY_CODE=${DEFAULT_COUNTRY_CODE:-ES}
+      - GRAFANA_URL=${GRAFANA_URL:-http://localhost:3000}
+      - BASE_URL=${BASE_URL:-http://localhost:4000}
+      - TZ=${TZ:-Europe/Madrid}
+    ports:
+      - "${ZEEKR_WEB_PORT:-4000}:4000"
+    depends_on:
+      database:
+        condition: service_healthy
+
+  database:
+    image: postgres:16-alpine
+    container_name: zeekrmate-db
+    restart: unless-stopped
+    environment:
+      - POSTGRES_USER=${DATABASE_USER:-zeekrmate}
+      - POSTGRES_PASSWORD=${DATABASE_PASS:?Set DATABASE_PASS in .env}
+      - POSTGRES_DB=${DATABASE_NAME:-zeekrmate}
+    volumes:
+      - zeekrmate-db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DATABASE_USER:-zeekrmate} -d ${DATABASE_NAME:-zeekrmate}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  grafana:
+    image: ghcr.io/virapa/zeekrmate-grafana:latest
+    container_name: zeekrmate-grafana
+    restart: unless-stopped
+    environment:
+      - DATABASE_USER=${DATABASE_USER:-zeekrmate}
+      - DATABASE_PASS=${DATABASE_PASS:?Set DATABASE_PASS in .env}
+      - DATABASE_NAME=${DATABASE_NAME:-zeekrmate}
+      - DATABASE_HOST=${DATABASE_HOST:-database}
+      - DATABASE_PORT=${DATABASE_PORT:-5432}
+      - GF_SECURITY_ADMIN_USER=${GRAFANA_ADMIN_USER:-admin}
+      - GF_SECURITY_ADMIN_PASSWORD=${GRAFANA_ADMIN_PASSWORD:-admin}
+    ports:
+      - "${GRAFANA_PORT:-3000}:3000"
+    volumes:
+      - zeekrmate-grafana:/var/lib/grafana
+    depends_on:
+      database:
+        condition: service_healthy
+
+  mosquitto:
+    image: eclipse-mosquitto:2
+    container_name: zeekrmate-mosquitto
+    restart: unless-stopped
+    command: mosquitto -c /mosquitto-no-auth.conf
+    ports:
+      - "${MQTT_PORT:-1883}:1883"
+    volumes:
+      - mosquitto-conf:/mosquitto/config
+      - mosquitto-data:/mosquitto/data
+
+volumes:
+  zeekrmate-db:
+  zeekrmate-grafana:
+  mosquitto-conf:
+  mosquitto-data:

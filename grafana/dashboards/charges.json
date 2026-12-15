@@ -1,0 +1,163 @@
+{
+  "uid": "zeekrmate-charges",
+  "title": "Charges",
+  "tags": [
+    "zeekrmate",
+    "zeekr"
+  ],
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "30s",
+  "time": {
+    "from": "now-30d",
+    "to": "now"
+  },
+  "templating": {
+    "list": [
+      {
+        "name": "car_id",
+        "label": "Vehículo",
+        "type": "query",
+        "datasource": {
+          "type": "postgres",
+          "uid": "zeekrmate-postgres"
+        },
+        "query": "SELECT id AS __value, COALESCE(name, vin) AS __text FROM cars ORDER BY display_priority, id",
+        "refresh": 1,
+        "hide": 0,
+        "multi": false,
+        "includeAll": false,
+        "allValue": null
+      },
+      {
+        "name": "length_unit",
+        "label": "length_unit",
+        "type": "query",
+        "datasource": {
+          "type": "postgres",
+          "uid": "zeekrmate-postgres"
+        },
+        "query": "SELECT unit_of_length FROM settings LIMIT 1",
+        "refresh": 1,
+        "hide": 2,
+        "multi": false,
+        "includeAll": false,
+        "allValue": null
+      },
+      {
+        "name": "temp_unit",
+        "label": "temp_unit",
+        "type": "query",
+        "datasource": {
+          "type": "postgres",
+          "uid": "zeekrmate-postgres"
+        },
+        "query": "SELECT unit_of_temperature FROM settings LIMIT 1",
+        "refresh": 1,
+        "hide": 2,
+        "multi": false,
+        "includeAll": false,
+        "allValue": null
+      },
+      {
+        "name": "preferred_range",
+        "label": "preferred_range",
+        "type": "query",
+        "datasource": {
+          "type": "postgres",
+          "uid": "zeekrmate-postgres"
+        },
+        "query": "SELECT preferred_range FROM settings LIMIT 1",
+        "refresh": 1,
+        "hide": 2,
+        "multi": false,
+        "includeAll": false,
+        "allValue": null
+      },
+      {
+        "name": "geofence",
+        "label": "Geocerca",
+        "type": "query",
+        "datasource": {
+          "type": "postgres",
+          "uid": "zeekrmate-postgres"
+        },
+        "query": "SELECT id AS __value, name AS __text FROM geofences ORDER BY name",
+        "refresh": 1,
+        "hide": 0,
+        "multi": true,
+        "includeAll": true,
+        "allValue": "-1"
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "title": "Resumen de Cargas",
+      "type": "stat",
+      "datasource": {
+        "type": "postgres",
+        "uid": "zeekrmate-postgres"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 24,
+        "h": 4
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "postgres",
+            "uid": "zeekrmate-postgres"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT COUNT(*) AS \"Sesiones\",\n                       ROUND(COALESCE(SUM(charge_energy_added), 0), 2) AS \"kWh Añadidos\",\n                       ROUND(COALESCE(SUM(COALESCE(charge_energy_used, charge_energy_added)), 0), 2) AS \"kWh Facturados\",\n                       ROUND(COALESCE(SUM(cost), 0), 2) AS \"Coste Total (€)\"\n                FROM charging_processes\n                WHERE car_id = $car_id AND $__timeFilter(start_date)",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {}
+    },
+    {
+      "id": 2,
+      "title": "Sesiones de Carga",
+      "type": "table",
+      "datasource": {
+        "type": "postgres",
+        "uid": "zeekrmate-postgres"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 4,
+        "w": 24,
+        "h": 14
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "postgres",
+            "uid": "zeekrmate-postgres"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT cp.id,\n                       cp.start_date AS \"Inicio\",\n                       cp.end_date AS \"Fin\",\n                       COALESCE(g.name, a.city, a.display_name, '-') AS \"Ubicación\",\n                       CASE WHEN BOOL_OR(c.fast_charger_present) THEN 'DC' ELSE 'AC' END AS \"Tipo\",\n                       ROUND(MAX(c.charger_power)::numeric, 1) AS \"Pico kW\",\n                       cp.charge_energy_added AS \"kWh Añadidos\",\n                       COALESCE(cp.charge_energy_used, cp.charge_energy_added) AS \"kWh Usados\",\n                       cp.start_battery_level AS \"SOC Ini\",\n                       cp.end_battery_level AS \"SOC Fin\",\n                       cp.duration_min AS \"Min\",\n                       cp.cost AS \"Coste (€)\",\n                       ROUND(cp.cost / NULLIF(COALESCE(cp.charge_energy_used, cp.charge_energy_added), 0), 3) AS \"€/kWh\"\n                FROM charging_processes cp\n                LEFT JOIN charges c ON c.charging_process_id = cp.id\n                LEFT JOIN geofences g ON g.id = cp.geofence_id\n                LEFT JOIN addresses a ON a.id = cp.address_id\n                WHERE cp.car_id = $car_id AND $__timeFilter(cp.start_date)\n                GROUP BY cp.id, g.name, a.city, a.display_name\n                ORDER BY cp.start_date DESC",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {}
+    }
+  ]
+}

@@ -1,0 +1,163 @@
+{
+  "uid": "zeekrmate-charge-details",
+  "title": "Charge Details",
+  "tags": [
+    "zeekrmate",
+    "zeekr"
+  ],
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "30s",
+  "time": {
+    "from": "now-30d",
+    "to": "now"
+  },
+  "templating": {
+    "list": [
+      {
+        "name": "car_id",
+        "label": "Vehículo",
+        "type": "query",
+        "datasource": {
+          "type": "postgres",
+          "uid": "zeekrmate-postgres"
+        },
+        "query": "SELECT id AS __value, COALESCE(name, vin) AS __text FROM cars ORDER BY display_priority, id",
+        "refresh": 1,
+        "hide": 0,
+        "multi": false,
+        "includeAll": false,
+        "allValue": null
+      },
+      {
+        "name": "length_unit",
+        "label": "length_unit",
+        "type": "query",
+        "datasource": {
+          "type": "postgres",
+          "uid": "zeekrmate-postgres"
+        },
+        "query": "SELECT unit_of_length FROM settings LIMIT 1",
+        "refresh": 1,
+        "hide": 2,
+        "multi": false,
+        "includeAll": false,
+        "allValue": null
+      },
+      {
+        "name": "temp_unit",
+        "label": "temp_unit",
+        "type": "query",
+        "datasource": {
+          "type": "postgres",
+          "uid": "zeekrmate-postgres"
+        },
+        "query": "SELECT unit_of_temperature FROM settings LIMIT 1",
+        "refresh": 1,
+        "hide": 2,
+        "multi": false,
+        "includeAll": false,
+        "allValue": null
+      },
+      {
+        "name": "preferred_range",
+        "label": "preferred_range",
+        "type": "query",
+        "datasource": {
+          "type": "postgres",
+          "uid": "zeekrmate-postgres"
+        },
+        "query": "SELECT preferred_range FROM settings LIMIT 1",
+        "refresh": 1,
+        "hide": 2,
+        "multi": false,
+        "includeAll": false,
+        "allValue": null
+      },
+      {
+        "name": "charging_process_id",
+        "label": "Carga",
+        "type": "query",
+        "datasource": {
+          "type": "postgres",
+          "uid": "zeekrmate-postgres"
+        },
+        "query": "SELECT id AS __value, CONCAT('#', id, ' - ', to_char(start_date, 'YYYY-MM-DD HH24:MI')) AS __text FROM charging_processes WHERE car_id = $car_id ORDER BY start_date DESC LIMIT 50",
+        "refresh": 1,
+        "hide": 0,
+        "multi": false,
+        "includeAll": false,
+        "allValue": null
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "title": "Curva de Potencia (kW) y SOC (%)",
+      "type": "timeseries",
+      "datasource": {
+        "type": "postgres",
+        "uid": "zeekrmate-postgres"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 24,
+        "h": 10
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "postgres",
+            "uid": "zeekrmate-postgres"
+          },
+          "editorMode": "code",
+          "format": "time_series",
+          "rawQuery": true,
+          "rawSql": "SELECT $__time(date), charger_power AS \"Potencia kW\", battery_level AS \"SOC %\"\n                FROM charges\n                WHERE charging_process_id = $charging_process_id\n                ORDER BY date ASC",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {}
+    },
+    {
+      "id": 2,
+      "title": "Voltaje (V) y Corriente (A)",
+      "type": "timeseries",
+      "datasource": {
+        "type": "postgres",
+        "uid": "zeekrmate-postgres"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 10,
+        "w": 24,
+        "h": 8
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "postgres",
+            "uid": "zeekrmate-postgres"
+          },
+          "editorMode": "code",
+          "format": "time_series",
+          "rawQuery": true,
+          "rawSql": "SELECT $__time(date), charger_voltage AS \"Voltaje V\", charger_actual_current AS \"Corriente A\"\n                FROM charges\n                WHERE charging_process_id = $charging_process_id\n                ORDER BY date ASC",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {}
+    }
+  ]
+}

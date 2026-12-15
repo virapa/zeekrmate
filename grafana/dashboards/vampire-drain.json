@@ -1,0 +1,148 @@
+{
+  "uid": "zeekrmate-vampire-drain",
+  "title": "Vampire Drain & 12V",
+  "tags": [
+    "zeekrmate",
+    "zeekr"
+  ],
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "30s",
+  "time": {
+    "from": "now-30d",
+    "to": "now"
+  },
+  "templating": {
+    "list": [
+      {
+        "name": "car_id",
+        "label": "Vehículo",
+        "type": "query",
+        "datasource": {
+          "type": "postgres",
+          "uid": "zeekrmate-postgres"
+        },
+        "query": "SELECT id AS __value, COALESCE(name, vin) AS __text FROM cars ORDER BY display_priority, id",
+        "refresh": 1,
+        "hide": 0,
+        "multi": false,
+        "includeAll": false,
+        "allValue": null
+      },
+      {
+        "name": "length_unit",
+        "label": "length_unit",
+        "type": "query",
+        "datasource": {
+          "type": "postgres",
+          "uid": "zeekrmate-postgres"
+        },
+        "query": "SELECT unit_of_length FROM settings LIMIT 1",
+        "refresh": 1,
+        "hide": 2,
+        "multi": false,
+        "includeAll": false,
+        "allValue": null
+      },
+      {
+        "name": "temp_unit",
+        "label": "temp_unit",
+        "type": "query",
+        "datasource": {
+          "type": "postgres",
+          "uid": "zeekrmate-postgres"
+        },
+        "query": "SELECT unit_of_temperature FROM settings LIMIT 1",
+        "refresh": 1,
+        "hide": 2,
+        "multi": false,
+        "includeAll": false,
+        "allValue": null
+      },
+      {
+        "name": "preferred_range",
+        "label": "preferred_range",
+        "type": "query",
+        "datasource": {
+          "type": "postgres",
+          "uid": "zeekrmate-postgres"
+        },
+        "query": "SELECT preferred_range FROM settings LIMIT 1",
+        "refresh": 1,
+        "hide": 2,
+        "multi": false,
+        "includeAll": false,
+        "allValue": null
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "title": "Voltaje Batería Auxiliar 12V",
+      "type": "timeseries",
+      "datasource": {
+        "type": "postgres",
+        "uid": "zeekrmate-postgres"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 24,
+        "h": 9
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "postgres",
+            "uid": "zeekrmate-postgres"
+          },
+          "editorMode": "code",
+          "format": "time_series",
+          "rawQuery": true,
+          "rawSql": "SELECT $__time(date), aux_battery_voltage AS \"Batería 12V (V)\"\n                FROM positions\n                WHERE car_id = $car_id AND $__timeFilter(date) AND aux_battery_voltage IS NOT NULL\n                ORDER BY date ASC",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {}
+    },
+    {
+      "id": 2,
+      "title": "Pérdida de Batería en Estacionamiento",
+      "type": "table",
+      "datasource": {
+        "type": "postgres",
+        "uid": "zeekrmate-postgres"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 9,
+        "w": 24,
+        "h": 9
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "postgres",
+            "uid": "zeekrmate-postgres"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "WITH parked AS (\n                    SELECT s.start_date, s.end_date,\n                           (SELECT battery_level FROM positions p WHERE p.car_id = s.car_id AND p.date >= s.start_date ORDER BY p.date ASC LIMIT 1) AS soc_ini,\n                           (SELECT battery_level FROM positions p WHERE p.car_id = s.car_id AND p.date <= COALESCE(s.end_date, NOW()) ORDER BY p.date DESC LIMIT 1) AS soc_fin\n                    FROM states s\n                    WHERE s.car_id = $car_id AND s.state IN ('asleep', 'online') AND $__timeFilter(s.start_date)\n                )\n                SELECT start_date AS \"Inicio\", end_date AS \"Fin\",\n                       ROUND((EXTRACT(EPOCH FROM (COALESCE(end_date, NOW()) - start_date)) / 3600.0)::numeric, 1) AS \"Horas\",\n                       soc_ini AS \"SOC Ini\", soc_fin AS \"SOC Fin\",\n                       (soc_ini - soc_fin) AS \"Delta SOC %\"\n                FROM parked\n                WHERE soc_ini IS NOT NULL AND soc_fin IS NOT NULL AND soc_ini >= soc_fin\n                ORDER BY start_date DESC LIMIT 100",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {}
+    }
+  ]
+}

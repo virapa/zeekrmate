@@ -1,0 +1,148 @@
+{
+  "uid": "zeekrmate-states",
+  "title": "States",
+  "tags": [
+    "zeekrmate",
+    "zeekr"
+  ],
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "30s",
+  "time": {
+    "from": "now-30d",
+    "to": "now"
+  },
+  "templating": {
+    "list": [
+      {
+        "name": "car_id",
+        "label": "Vehículo",
+        "type": "query",
+        "datasource": {
+          "type": "postgres",
+          "uid": "zeekrmate-postgres"
+        },
+        "query": "SELECT id AS __value, COALESCE(name, vin) AS __text FROM cars ORDER BY display_priority, id",
+        "refresh": 1,
+        "hide": 0,
+        "multi": false,
+        "includeAll": false,
+        "allValue": null
+      },
+      {
+        "name": "length_unit",
+        "label": "length_unit",
+        "type": "query",
+        "datasource": {
+          "type": "postgres",
+          "uid": "zeekrmate-postgres"
+        },
+        "query": "SELECT unit_of_length FROM settings LIMIT 1",
+        "refresh": 1,
+        "hide": 2,
+        "multi": false,
+        "includeAll": false,
+        "allValue": null
+      },
+      {
+        "name": "temp_unit",
+        "label": "temp_unit",
+        "type": "query",
+        "datasource": {
+          "type": "postgres",
+          "uid": "zeekrmate-postgres"
+        },
+        "query": "SELECT unit_of_temperature FROM settings LIMIT 1",
+        "refresh": 1,
+        "hide": 2,
+        "multi": false,
+        "includeAll": false,
+        "allValue": null
+      },
+      {
+        "name": "preferred_range",
+        "label": "preferred_range",
+        "type": "query",
+        "datasource": {
+          "type": "postgres",
+          "uid": "zeekrmate-postgres"
+        },
+        "query": "SELECT preferred_range FROM settings LIMIT 1",
+        "refresh": 1,
+        "hide": 2,
+        "multi": false,
+        "includeAll": false,
+        "allValue": null
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "title": "Distribución de Estados (horas)",
+      "type": "piechart",
+      "datasource": {
+        "type": "postgres",
+        "uid": "zeekrmate-postgres"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "postgres",
+            "uid": "zeekrmate-postgres"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT state,\n                       ROUND(SUM(EXTRACT(EPOCH FROM (COALESCE(end_date, NOW()) - start_date)) / 3600.0)::numeric, 2) AS horas\n                FROM states\n                WHERE car_id = $car_id AND $__timeFilter(start_date)\n                GROUP BY state ORDER BY 2 DESC",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {}
+    },
+    {
+      "id": 2,
+      "title": "Historial de Transiciones",
+      "type": "table",
+      "datasource": {
+        "type": "postgres",
+        "uid": "zeekrmate-postgres"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 0,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "postgres",
+            "uid": "zeekrmate-postgres"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT state AS \"Estado\", start_date AS \"Inicio\", end_date AS \"Fin\",\n                       ROUND((EXTRACT(EPOCH FROM (COALESCE(end_date, NOW()) - start_date)) / 60.0)::numeric, 1) AS \"Minutos\"\n                FROM states\n                WHERE car_id = $car_id AND $__timeFilter(start_date)\n                ORDER BY start_date DESC LIMIT 200",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {}
+    }
+  ]
+}

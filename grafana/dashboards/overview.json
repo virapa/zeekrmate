@@ -1,0 +1,358 @@
+{
+  "uid": "zeekrmate-overview",
+  "title": "Overview",
+  "tags": [
+    "zeekrmate",
+    "zeekr"
+  ],
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "30s",
+  "time": {
+    "from": "now-7d",
+    "to": "now"
+  },
+  "templating": {
+    "list": [
+      {
+        "name": "car_id",
+        "label": "Vehículo",
+        "type": "query",
+        "datasource": {
+          "type": "postgres",
+          "uid": "zeekrmate-postgres"
+        },
+        "query": "SELECT id AS __value, COALESCE(name, vin) AS __text FROM cars ORDER BY display_priority, id",
+        "refresh": 1,
+        "hide": 0,
+        "multi": false,
+        "includeAll": false,
+        "allValue": null
+      },
+      {
+        "name": "length_unit",
+        "label": "length_unit",
+        "type": "query",
+        "datasource": {
+          "type": "postgres",
+          "uid": "zeekrmate-postgres"
+        },
+        "query": "SELECT unit_of_length FROM settings LIMIT 1",
+        "refresh": 1,
+        "hide": 2,
+        "multi": false,
+        "includeAll": false,
+        "allValue": null
+      },
+      {
+        "name": "temp_unit",
+        "label": "temp_unit",
+        "type": "query",
+        "datasource": {
+          "type": "postgres",
+          "uid": "zeekrmate-postgres"
+        },
+        "query": "SELECT unit_of_temperature FROM settings LIMIT 1",
+        "refresh": 1,
+        "hide": 2,
+        "multi": false,
+        "includeAll": false,
+        "allValue": null
+      },
+      {
+        "name": "preferred_range",
+        "label": "preferred_range",
+        "type": "query",
+        "datasource": {
+          "type": "postgres",
+          "uid": "zeekrmate-postgres"
+        },
+        "query": "SELECT preferred_range FROM settings LIMIT 1",
+        "refresh": 1,
+        "hide": 2,
+        "multi": false,
+        "includeAll": false,
+        "allValue": null
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "title": "SOC Actual (%)",
+      "type": "gauge",
+      "datasource": {
+        "type": "postgres",
+        "uid": "zeekrmate-postgres"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 4,
+        "h": 6
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "postgres",
+            "uid": "zeekrmate-postgres"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT battery_level AS \"SOC\"\n                FROM (\n                    SELECT battery_level, date FROM positions WHERE car_id = $car_id AND battery_level IS NOT NULL\n                    UNION ALL\n                    SELECT c.battery_level, c.date FROM charges c\n                    JOIN charging_processes p ON p.id = c.charging_process_id\n                    WHERE p.car_id = $car_id AND c.battery_level IS NOT NULL\n                ) t\n                ORDER BY date DESC LIMIT 1",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "min": 0,
+          "max": 100
+        },
+        "overrides": []
+      },
+      "options": {}
+    },
+    {
+      "id": 2,
+      "title": "Autonomía Actual",
+      "type": "stat",
+      "datasource": {
+        "type": "postgres",
+        "uid": "zeekrmate-postgres"
+      },
+      "gridPos": {
+        "x": 4,
+        "y": 0,
+        "w": 4,
+        "h": 6
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "postgres",
+            "uid": "zeekrmate-postgres"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT convert_km(rated_battery_range_km, '$length_unit') AS \"Autonomía\"\n                FROM positions\n                WHERE car_id = $car_id AND rated_battery_range_km IS NOT NULL\n                ORDER BY date DESC LIMIT 1",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "lengthkm"
+        },
+        "overrides": []
+      },
+      "options": {}
+    },
+    {
+      "id": 3,
+      "title": "Autonomía Proyectada 100%",
+      "type": "stat",
+      "datasource": {
+        "type": "postgres",
+        "uid": "zeekrmate-postgres"
+      },
+      "gridPos": {
+        "x": 8,
+        "y": 0,
+        "w": 4,
+        "h": 6
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "postgres",
+            "uid": "zeekrmate-postgres"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT convert_km(projected_100_range_km, '$length_unit') AS \"Proyección 100%\"\n                FROM positions\n                WHERE car_id = $car_id AND projected_100_range_km IS NOT NULL\n                ORDER BY date DESC LIMIT 1",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "lengthkm"
+        },
+        "overrides": []
+      },
+      "options": {}
+    },
+    {
+      "id": 4,
+      "title": "Potencia de Carga en Vivo (kW)",
+      "type": "gauge",
+      "datasource": {
+        "type": "postgres",
+        "uid": "zeekrmate-postgres"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 0,
+        "w": 4,
+        "h": 6
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "postgres",
+            "uid": "zeekrmate-postgres"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "WITH active_cp AS (\n                    SELECT id, end_date FROM charging_processes\n                    WHERE car_id = $car_id ORDER BY start_date DESC LIMIT 1\n                )\n                SELECT CASE WHEN active_cp.end_date IS NULL THEN c.charger_power ELSE 0 END AS \"Potencia\"\n                FROM charges c, active_cp\n                WHERE c.charging_process_id = active_cp.id\n                ORDER BY c.date DESC LIMIT 1",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "kwatt",
+          "min": 0,
+          "max": 400
+        },
+        "overrides": []
+      },
+      "options": {}
+    },
+    {
+      "id": 5,
+      "title": "Batería 12V & Odómetro",
+      "type": "stat",
+      "datasource": {
+        "type": "postgres",
+        "uid": "zeekrmate-postgres"
+      },
+      "gridPos": {
+        "x": 16,
+        "y": 0,
+        "w": 4,
+        "h": 6
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "postgres",
+            "uid": "zeekrmate-postgres"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT aux_battery_voltage AS \"12V (V)\",\n                       convert_km(odometer::numeric, '$length_unit') AS \"Odómetro\"\n                FROM positions\n                WHERE car_id = $car_id AND odometer IS NOT NULL\n                ORDER BY date DESC LIMIT 1",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {}
+    },
+    {
+      "id": 6,
+      "title": "Estado Actual",
+      "type": "stat",
+      "datasource": {
+        "type": "postgres",
+        "uid": "zeekrmate-postgres"
+      },
+      "gridPos": {
+        "x": 20,
+        "y": 0,
+        "w": 4,
+        "h": 6
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "postgres",
+            "uid": "zeekrmate-postgres"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT state AS \"Estado\", start_date AS \"Desde\"\n                FROM states WHERE car_id = $car_id AND end_date IS NULL\n                ORDER BY start_date DESC LIMIT 1",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {}
+    },
+    {
+      "id": 7,
+      "title": "Evolución SOC (%) y Autonomía",
+      "type": "timeseries",
+      "datasource": {
+        "type": "postgres",
+        "uid": "zeekrmate-postgres"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 6,
+        "w": 16,
+        "h": 8
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "postgres",
+            "uid": "zeekrmate-postgres"
+          },
+          "editorMode": "code",
+          "format": "time_series",
+          "rawQuery": true,
+          "rawSql": "SELECT $__time(date), battery_level AS \"SOC %\",\n                       convert_km(rated_battery_range_km, '$length_unit') AS \"Autonomía\"\n                FROM positions\n                WHERE car_id = $car_id AND $__timeFilter(date) AND battery_level IS NOT NULL\n                ORDER BY date ASC",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {}
+    },
+    {
+      "id": 8,
+      "title": "Presión TPMS (bar)",
+      "type": "stat",
+      "datasource": {
+        "type": "postgres",
+        "uid": "zeekrmate-postgres"
+      },
+      "gridPos": {
+        "x": 16,
+        "y": 6,
+        "w": 8,
+        "h": 8
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "postgres",
+            "uid": "zeekrmate-postgres"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT tpms_pressure_fl AS \"FL\", tpms_pressure_fr AS \"FR\",\n                       tpms_pressure_rl AS \"RL\", tpms_pressure_rr AS \"RR\"\n                FROM positions\n                WHERE car_id = $car_id AND tpms_pressure_fl IS NOT NULL\n                ORDER BY date DESC LIMIT 1",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {}
+    }
+  ]
+}

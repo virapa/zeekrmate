@@ -1,0 +1,163 @@
+{
+  "uid": "zeekrmate-drives",
+  "title": "Drives",
+  "tags": [
+    "zeekrmate",
+    "zeekr"
+  ],
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "30s",
+  "time": {
+    "from": "now-30d",
+    "to": "now"
+  },
+  "templating": {
+    "list": [
+      {
+        "name": "car_id",
+        "label": "Vehículo",
+        "type": "query",
+        "datasource": {
+          "type": "postgres",
+          "uid": "zeekrmate-postgres"
+        },
+        "query": "SELECT id AS __value, COALESCE(name, vin) AS __text FROM cars ORDER BY display_priority, id",
+        "refresh": 1,
+        "hide": 0,
+        "multi": false,
+        "includeAll": false,
+        "allValue": null
+      },
+      {
+        "name": "length_unit",
+        "label": "length_unit",
+        "type": "query",
+        "datasource": {
+          "type": "postgres",
+          "uid": "zeekrmate-postgres"
+        },
+        "query": "SELECT unit_of_length FROM settings LIMIT 1",
+        "refresh": 1,
+        "hide": 2,
+        "multi": false,
+        "includeAll": false,
+        "allValue": null
+      },
+      {
+        "name": "temp_unit",
+        "label": "temp_unit",
+        "type": "query",
+        "datasource": {
+          "type": "postgres",
+          "uid": "zeekrmate-postgres"
+        },
+        "query": "SELECT unit_of_temperature FROM settings LIMIT 1",
+        "refresh": 1,
+        "hide": 2,
+        "multi": false,
+        "includeAll": false,
+        "allValue": null
+      },
+      {
+        "name": "preferred_range",
+        "label": "preferred_range",
+        "type": "query",
+        "datasource": {
+          "type": "postgres",
+          "uid": "zeekrmate-postgres"
+        },
+        "query": "SELECT preferred_range FROM settings LIMIT 1",
+        "refresh": 1,
+        "hide": 2,
+        "multi": false,
+        "includeAll": false,
+        "allValue": null
+      },
+      {
+        "name": "geofence",
+        "label": "Geocerca",
+        "type": "query",
+        "datasource": {
+          "type": "postgres",
+          "uid": "zeekrmate-postgres"
+        },
+        "query": "SELECT id AS __value, name AS __text FROM geofences ORDER BY name",
+        "refresh": 1,
+        "hide": 0,
+        "multi": true,
+        "includeAll": true,
+        "allValue": "-1"
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "title": "Resumen de Viajes",
+      "type": "stat",
+      "datasource": {
+        "type": "postgres",
+        "uid": "zeekrmate-postgres"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 24,
+        "h": 4
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "postgres",
+            "uid": "zeekrmate-postgres"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT COUNT(*) AS \"Viajes\",\n                       ROUND(COALESCE(SUM(convert_km(distance::numeric, '$length_unit')), 0), 1) AS \"Distancia\",\n                       COALESCE(SUM(duration_min), 0) AS \"Minutos\",\n                       ROUND(COALESCE(AVG(consumption_kwh_per_100km), 0)::numeric, 2) AS \"Consumo Medio kWh/100km\",\n                       ROUND(COALESCE(SUM(regeneration_wh), 0)::numeric / 1000.0, 2) AS \"Regenerado kWh\"\n                FROM drives\n                WHERE car_id = $car_id AND $__timeFilter(start_date)",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {}
+    },
+    {
+      "id": 2,
+      "title": "Historial de Viajes",
+      "type": "table",
+      "datasource": {
+        "type": "postgres",
+        "uid": "zeekrmate-postgres"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 4,
+        "w": 24,
+        "h": 14
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "postgres",
+            "uid": "zeekrmate-postgres"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT d.id,\n                       d.start_date AS \"Inicio\",\n                       d.end_date AS \"Fin\",\n                       COALESCE(sg.name, sa.city, sa.display_name, '-') AS \"Origen\",\n                       COALESCE(eg.name, ea.city, ea.display_name, '-') AS \"Destino\",\n                       ROUND(convert_km(d.distance::numeric, '$length_unit'), 2) AS \"Distancia\",\n                       d.duration_min AS \"Min\",\n                       d.speed_max AS \"Vel Max\",\n                       ROUND(d.avg_speed_kmh::numeric, 1) AS \"Vel Media\",\n                       ROUND(d.consumption_kwh_per_100km::numeric, 2) AS \"kWh/100km\",\n                       ROUND(d.regeneration_wh::numeric, 0) AS \"Regen (Wh)\",\n                       d.source AS \"Fuente\"\n                FROM drives d\n                LEFT JOIN geofences sg ON sg.id = d.start_geofence_id\n                LEFT JOIN geofences eg ON eg.id = d.end_geofence_id\n                LEFT JOIN addresses sa ON sa.id = d.start_address_id\n                LEFT JOIN addresses ea ON ea.id = d.end_address_id\n                WHERE d.car_id = $car_id AND $__timeFilter(d.start_date)\n                ORDER BY d.start_date DESC",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {}
+    }
+  ]
+}

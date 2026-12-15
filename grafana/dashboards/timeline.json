@@ -1,0 +1,115 @@
+{
+  "uid": "zeekrmate-timeline",
+  "title": "Timeline",
+  "tags": [
+    "zeekrmate",
+    "zeekr"
+  ],
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "30s",
+  "time": {
+    "from": "now-30d",
+    "to": "now"
+  },
+  "templating": {
+    "list": [
+      {
+        "name": "car_id",
+        "label": "Vehículo",
+        "type": "query",
+        "datasource": {
+          "type": "postgres",
+          "uid": "zeekrmate-postgres"
+        },
+        "query": "SELECT id AS __value, COALESCE(name, vin) AS __text FROM cars ORDER BY display_priority, id",
+        "refresh": 1,
+        "hide": 0,
+        "multi": false,
+        "includeAll": false,
+        "allValue": null
+      },
+      {
+        "name": "length_unit",
+        "label": "length_unit",
+        "type": "query",
+        "datasource": {
+          "type": "postgres",
+          "uid": "zeekrmate-postgres"
+        },
+        "query": "SELECT unit_of_length FROM settings LIMIT 1",
+        "refresh": 1,
+        "hide": 2,
+        "multi": false,
+        "includeAll": false,
+        "allValue": null
+      },
+      {
+        "name": "temp_unit",
+        "label": "temp_unit",
+        "type": "query",
+        "datasource": {
+          "type": "postgres",
+          "uid": "zeekrmate-postgres"
+        },
+        "query": "SELECT unit_of_temperature FROM settings LIMIT 1",
+        "refresh": 1,
+        "hide": 2,
+        "multi": false,
+        "includeAll": false,
+        "allValue": null
+      },
+      {
+        "name": "preferred_range",
+        "label": "preferred_range",
+        "type": "query",
+        "datasource": {
+          "type": "postgres",
+          "uid": "zeekrmate-postgres"
+        },
+        "query": "SELECT preferred_range FROM settings LIMIT 1",
+        "refresh": 1,
+        "hide": 2,
+        "multi": false,
+        "includeAll": false,
+        "allValue": null
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "title": "Cronología de Viajes y Cargas",
+      "type": "table",
+      "datasource": {
+        "type": "postgres",
+        "uid": "zeekrmate-postgres"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 24,
+        "h": 16
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "postgres",
+            "uid": "zeekrmate-postgres"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT 'Viaje' AS \"Evento\", d.start_date AS \"Inicio\", d.end_date AS \"Fin\",\n                       CONCAT(ROUND(convert_km(d.distance::numeric, '$length_unit'), 1), ' ', '$length_unit') AS \"Detalle\",\n                       COALESCE(eg.name, ea.city, '-') AS \"Destino/Lugar\"\n                FROM drives d\n                LEFT JOIN geofences eg ON eg.id = d.end_geofence_id\n                LEFT JOIN addresses ea ON ea.id = d.end_address_id\n                WHERE d.car_id = $car_id AND $__timeFilter(d.start_date)\n                UNION ALL\n                SELECT 'Carga' AS \"Evento\", cp.start_date AS \"Inicio\", cp.end_date AS \"Fin\",\n                       CONCAT(ROUND(COALESCE(cp.charge_energy_added, 0), 2), ' kWh (', COALESCE(cp.cost, 0), ' €)') AS \"Detalle\",\n                       COALESCE(g.name, a.city, '-') AS \"Destino/Lugar\"\n                FROM charging_processes cp\n                LEFT JOIN geofences g ON g.id = cp.geofence_id\n                LEFT JOIN addresses a ON a.id = cp.address_id\n                WHERE cp.car_id = $car_id AND $__timeFilter(cp.start_date)\n                ORDER BY 2 DESC LIMIT 200",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {}
+    }
+  ]
+}

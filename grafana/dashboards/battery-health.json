@@ -1,0 +1,148 @@
+{
+  "uid": "zeekrmate-battery-health",
+  "title": "Battery Health",
+  "tags": [
+    "zeekrmate",
+    "zeekr"
+  ],
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "30s",
+  "time": {
+    "from": "now-365d",
+    "to": "now"
+  },
+  "templating": {
+    "list": [
+      {
+        "name": "car_id",
+        "label": "Vehículo",
+        "type": "query",
+        "datasource": {
+          "type": "postgres",
+          "uid": "zeekrmate-postgres"
+        },
+        "query": "SELECT id AS __value, COALESCE(name, vin) AS __text FROM cars ORDER BY display_priority, id",
+        "refresh": 1,
+        "hide": 0,
+        "multi": false,
+        "includeAll": false,
+        "allValue": null
+      },
+      {
+        "name": "length_unit",
+        "label": "length_unit",
+        "type": "query",
+        "datasource": {
+          "type": "postgres",
+          "uid": "zeekrmate-postgres"
+        },
+        "query": "SELECT unit_of_length FROM settings LIMIT 1",
+        "refresh": 1,
+        "hide": 2,
+        "multi": false,
+        "includeAll": false,
+        "allValue": null
+      },
+      {
+        "name": "temp_unit",
+        "label": "temp_unit",
+        "type": "query",
+        "datasource": {
+          "type": "postgres",
+          "uid": "zeekrmate-postgres"
+        },
+        "query": "SELECT unit_of_temperature FROM settings LIMIT 1",
+        "refresh": 1,
+        "hide": 2,
+        "multi": false,
+        "includeAll": false,
+        "allValue": null
+      },
+      {
+        "name": "preferred_range",
+        "label": "preferred_range",
+        "type": "query",
+        "datasource": {
+          "type": "postgres",
+          "uid": "zeekrmate-postgres"
+        },
+        "query": "SELECT preferred_range FROM settings LIMIT 1",
+        "refresh": 1,
+        "hide": 2,
+        "multi": false,
+        "includeAll": false,
+        "allValue": null
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "title": "Capacidad Nominal vs Degradación Estimada",
+      "type": "stat",
+      "datasource": {
+        "type": "postgres",
+        "uid": "zeekrmate-postgres"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 24,
+        "h": 4
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "postgres",
+            "uid": "zeekrmate-postgres"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "WITH latest AS (\n                    SELECT projected_100_range_km, odometer\n                    FROM positions\n                    WHERE car_id = $car_id AND projected_100_range_km IS NOT NULL\n                    ORDER BY date DESC LIMIT 1\n                ),\n                baseline AS (\n                    SELECT MAX(projected_100_range_km) AS max_100_km\n                    FROM positions WHERE car_id = $car_id AND projected_100_range_km IS NOT NULL\n                )\n                SELECT cs.usable_kwh_new AS \"kWh Útiles Fábrica\",\n                       ROUND(latest.projected_100_range_km, 1) AS \"Proyección Actual 100% (km)\",\n                       ROUND(baseline.max_100_km, 1) AS \"Máximo Histórico 100% (km)\",\n                       ROUND((latest.projected_100_range_km / NULLIF(baseline.max_100_km, 0)) * 100.0, 1) AS \"SoH Estimado (%)\"\n                FROM cars c\n                JOIN car_settings cs ON cs.id = c.settings_id\n                CROSS JOIN latest CROSS JOIN baseline\n                WHERE c.id = $car_id",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {}
+    },
+    {
+      "id": 2,
+      "title": "Evolución de Autonomía Proyectada al 100%",
+      "type": "timeseries",
+      "datasource": {
+        "type": "postgres",
+        "uid": "zeekrmate-postgres"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 4,
+        "w": 24,
+        "h": 10
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "postgres",
+            "uid": "zeekrmate-postgres"
+          },
+          "editorMode": "code",
+          "format": "time_series",
+          "rawQuery": true,
+          "rawSql": "SELECT $__time(date),\n                       convert_km(projected_100_range_km, '$length_unit') AS \"Proyección 100%\"\n                FROM positions\n                WHERE car_id = $car_id AND $__timeFilter(date) AND projected_100_range_km IS NOT NULL\n                ORDER BY date ASC",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {}
+    }
+  ]
+}
