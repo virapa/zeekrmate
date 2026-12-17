@@ -1,13 +1,13 @@
 <!DOCTYPE html>
-<html lang="es" class="dark">
+<html lang="{{ lang }}" class="dark">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>{% block title %}ZeekrMate{% endblock %}</title>
+  <title>{% block title %}{{ t('common.app_name') }}{% endblock %}</title>
   <script src="https://cdn.tailwindcss.com"></script>
-  <script src="https://unpkg.com/htmx.org@2.0.4"></script>
-  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
-  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="https://unpkg.com/htmx.org@2.0.4/dist/htmx.min.js" integrity="sha384-HGfztofotfshcF7+8n44JQL2oJmowVChPTg48S+jvZoztPfvwD79OC/LTtG6dMp+" crossorigin="anonymous"></script>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha384-sHL9NAb7lN7rfvG5lfHpm643Xkcjzp4jFvuavGOndn6pjVqS6ny56CAt3nsEVT4H" crossorigin="anonymous" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha384-cxOPjt7s7Iz04uaHJceBmS+qpjv2JkIHNVcuOrM+YHwZOmJGBXI00mdUXEq65HTH" crossorigin="anonymous"></script>
   <style>
     body { background: #0b0f19; color: #e2e8f0; font-family: system-ui, -apple-system, sans-serif; }
     .card { background: #131a2a; border: 1px solid #222d44; border-radius: 0.75rem; }
@@ -18,15 +18,23 @@
     <div class="max-w-7xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-4">
       <a href="/" class="flex items-center gap-2 font-bold text-lg tracking-tight text-white">
         <span class="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-amber-500 text-slate-950 font-black">Z</span>
-        <span>ZeekrMate</span>
+        <span>{{ t('common.app_name') }}</span>
       </a>
       <nav class="flex flex-wrap items-center gap-2 text-sm">
-        <a href="/" class="px-3 py-1.5 rounded-lg {% if active_path == '/' %}bg-amber-500/20 text-amber-300{% else %}text-slate-300 hover:bg-slate-800{% endif %}">Dashboard</a>
-        <a href="/geo-fences" class="px-3 py-1.5 rounded-lg {% if active_path.startswith('/geo-fences') %}bg-amber-500/20 text-amber-300{% else %}text-slate-300 hover:bg-slate-800{% endif %}">Geocercas</a>
-        <a href="/charges" class="px-3 py-1.5 rounded-lg {% if active_path.startswith('/charge') %}bg-amber-500/20 text-amber-300{% else %}text-slate-300 hover:bg-slate-800{% endif %}">Cargas</a>
-        <a href="/accounts" class="px-3 py-1.5 rounded-lg {% if active_path.startswith('/accounts') %}bg-amber-500/20 text-amber-300{% else %}text-slate-300 hover:bg-slate-800{% endif %}">Cuentas</a>
-        <a href="/settings" class="px-3 py-1.5 rounded-lg {% if active_path.startswith('/settings') %}bg-amber-500/20 text-amber-300{% else %}text-slate-300 hover:bg-slate-800{% endif %}">Ajustes</a>
-        <a href="{{ grafana_url }}" target="_blank" rel="noopener" class="px-3 py-1.5 rounded-lg bg-slate-800 text-sky-300 hover:bg-slate-700">Grafana ↗</a>
+        {% if not web_auth_enabled or current_user %}
+        <a href="/" class="px-3 py-1.5 rounded-lg {% if active_path == '/' %}bg-amber-500/20 text-amber-300{% else %}text-slate-300 hover:bg-slate-800{% endif %}">{{ t('nav.dashboard') }}</a>
+        <a href="/geo-fences" class="px-3 py-1.5 rounded-lg {% if active_path.startswith('/geo-fences') %}bg-amber-500/20 text-amber-300{% else %}text-slate-300 hover:bg-slate-800{% endif %}">{{ t('nav.geofences') }}</a>
+        <a href="/charges" class="px-3 py-1.5 rounded-lg {% if active_path.startswith('/charge') %}bg-amber-500/20 text-amber-300{% else %}text-slate-300 hover:bg-slate-800{% endif %}">{{ t('nav.charges') }}</a>
+        <a href="/accounts" class="px-3 py-1.5 rounded-lg {% if active_path.startswith('/accounts') %}bg-amber-500/20 text-amber-300{% else %}text-slate-300 hover:bg-slate-800{% endif %}">{{ t('nav.accounts') }}</a>
+        <a href="/settings" class="px-3 py-1.5 rounded-lg {% if active_path.startswith('/settings') %}bg-amber-500/20 text-amber-300{% else %}text-slate-300 hover:bg-slate-800{% endif %}">{{ t('nav.settings') }}</a>
+        <a href="{{ grafana_url }}" target="_blank" rel="noopener" class="px-3 py-1.5 rounded-lg bg-slate-800 text-sky-300 hover:bg-slate-700">{{ t('nav.grafana') }}</a>
+        {% if web_auth_enabled and current_user %}
+        <form method="post" action="/logout" class="inline">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+          <button type="submit" class="px-3 py-1.5 rounded-lg bg-rose-900/40 hover:bg-rose-900/70 text-rose-200">{{ t('nav.logout', user=current_user) }}</button>
+        </form>
+        {% endif %}
+        {% endif %}
       </nav>
     </div>
   </header>

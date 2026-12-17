@@ -162,3 +162,119 @@ def test_parse_journey_log_and_trackpoints():
     )
     assert len(pts) == 2
     assert pts[0].latitude == 40.41
+
+
+def test_parse_vehicle_status_derives_projected_100_when_raw_below_current():
+    raw = {
+        "basicVehicleStatus": {"usageMode": "1", "engineStatus": "engine-off"},
+        "additionalVehicleStatus": {
+            "electricVehicleStatus": {
+                "chargeLevel": "69.1",
+                "distanceToEmptyOnBatteryOnly": "319",
+                "distanceToEmptyOnBattery100Soc": "122",
+                "distanceToEmptyOnBattery20Soc": "368",
+            },
+            "maintenanceStatus": {},
+            "climateStatus": {},
+            "drivingSafetyStatus": {},
+        },
+    }
+    snap = parse_vehicle_status("VIN7X", raw)
+    assert snap.battery_level == 69
+    assert snap.range_km == 319.0
+    assert snap.projected_100_range_km == 461.6
+
+
+def test_mappers_preserve_zero_values_instead_of_falsy_fallback():
+    raw_status = {
+        "basicVehicleStatus": {"usageMode": "1", "engineStatus": "engine-off"},
+        "additionalVehicleStatus": {
+            "electricVehicleStatus": {},
+            "maintenanceStatus": {},
+            "climateStatus": {"exteriorTemp": 0, "outsideTemp": 22},
+            "drivingSafetyStatus": {},
+        },
+    }
+    snap = parse_vehicle_status("VIN7X", raw_status)
+    assert snap.outside_temp_c == 0.0
+
+
+def test_parse_vehicle_status_filters_wake_zero_and_can_sentinel_ranges():
+    raw_wake_glitch = {
+        "basicVehicleStatus": {"usageMode": "1", "engineStatus": "engine-off"},
+        "additionalVehicleStatus": {
+            "electricVehicleStatus": {
+                "chargeLevel": 79,
+                "distanceToEmptyOnBatteryOnly": 0,
+                "distanceToEmptyOnBattery100Soc": 1023,
+                "distanceToEmptyOnBattery20Soc": 1023,
+            },
+            "maintenanceStatus": {},
+            "climateStatus": {},
+            "drivingSafetyStatus": {},
+        },
+    }
+    snap = parse_vehicle_status("VIN7X", raw_wake_glitch)
+    assert snap.battery_level == 79
+    assert snap.range_km is None
+    assert snap.projected_100_range_km is None
+    assert snap.projected_20_range_km is None
+
+    # Valid dynamic range with sentinel 1023 on projected 100% falls back to SOC projection
+    raw_partial = {
+        "basicVehicleStatus": {"usageMode": "1", "engineStatus": "engine-off"},
+        "additionalVehicleStatus": {
+            "electricVehicleStatus": {
+                "chargeLevel": 79,
+                "distanceToEmptyOnBatteryOnly": 366,
+                "distanceToEmptyOnBattery100Soc": 1023,
+            },
+            "maintenanceStatus": {},
+            "climateStatus": {},
+            "drivingSafetyStatus": {},
+        },
+    }
+    snap_partial = parse_vehicle_status("VIN7X", raw_partial)
+    assert snap_partial.range_km == 366.0
+    assert snap_partial.projected_100_range_km == 463.3
+
+    trips = parse_journey_log(
+        {
+            "data": [
+                {
+                    "tripId": 100,
+                    "startTime": 1765792800000,
+                    "endTime": 1765796400000,
+                    "startLatitude": 0.0,
+                    "startLongitude": 0.0,
+                    "endLatitude": 0.0,
+                    "endLongitude": 0.0,
+                    "trackPoints": [{"latitude": 51.5, "longitude": -0.1}],
+                }
+            ]
+        }
+    )
+    assert len(trips) == 1
+    assert trips[0].start_lat == 0.0
+    assert trips[0].start_lon == 0.0
+    assert trips[0].end_lat == 0.0
+    assert trips[0].end_lon == 0.0
+
+    pts = parse_trackpoints(
+        [
+            {
+                "createTime": 1765792800000,
+                "latitude": 0.0,
+                "longitude": 0.0,
+                "speed": 0,
+                "gpsSpeed": 55,
+                "altitude": 0,
+                "elevation": 99,
+            }
+        ]
+    )
+    assert len(pts) == 1
+    assert pts[0].latitude == 0.0
+    assert pts[0].longitude == 0.0
+    assert pts[0].speed_kmh == 0.0
+    assert pts[0].elevation_m == 0

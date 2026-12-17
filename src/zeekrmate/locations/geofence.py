@@ -71,9 +71,25 @@ async def recalculate_geofence_costs(
     overwrite_manual: bool = False,
 ) -> int:
     """Link matching ChargingProcess rows to geofence and recalculate their costs."""
-    stmt = select(ChargingProcess, Position).join(
-        Position, ChargingProcess.position_id == Position.id
+    center_lat = float(geofence.latitude)
+    center_lon = float(geofence.longitude)
+    lat_margin = ((geofence.radius * 1.25) / 110_000.0) + 0.0005
+    cos_lat = max(0.01, abs(cos(radians(center_lat))))
+    lon_margin = ((geofence.radius * 1.25) / (110_000.0 * cos_lat)) + 0.0005
+
+    min_lat = Decimal(f"{max(-90.0, center_lat - lat_margin):.6f}")
+    max_lat = Decimal(f"{min(90.0, center_lat + lat_margin):.6f}")
+
+    stmt = (
+        select(ChargingProcess, Position)
+        .join(Position, ChargingProcess.position_id == Position.id)
+        .where(Position.latitude.between(min_lat, max_lat))
     )
+    if (center_lon - lon_margin) >= -180.0 and (center_lon + lon_margin) <= 180.0:
+        min_lon = Decimal(f"{center_lon - lon_margin:.6f}")
+        max_lon = Decimal(f"{center_lon + lon_margin:.6f}")
+        stmt = stmt.where(Position.longitude.between(min_lon, max_lon))
+
     rows = (await session.execute(stmt)).all()
     updated = 0
     for cp, pos in rows:

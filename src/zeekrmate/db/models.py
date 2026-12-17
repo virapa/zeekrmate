@@ -21,14 +21,22 @@ from sqlalchemy import (
     Text,
     text,
 )
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from .base import Base
+
+PKBigInt = BigInteger().with_variant(Integer(), "sqlite")
 
 
 def utcnow() -> datetime:
     """Return timezone-aware UTC timestamp."""
     return datetime.now(UTC)
+
+
+def as_utc(dt: datetime) -> datetime:
+    """Normalize naive datetimes (e.g. SQLite) or offset-aware datetimes to UTC."""
+    return dt.replace(tzinfo=UTC) if dt.tzinfo is None else dt.astimezone(UTC)
 
 
 class GlobalSettings(Base):
@@ -76,7 +84,7 @@ class CarSettings(Base):
     poll_active_s: Mapped[int] = mapped_column(Integer, default=20, nullable=False)
     preset_key: Mapped[str] = mapped_column(String(32), default="zeekr_7x_lr", nullable=False)
 
-    car: Mapped[Car | None] = relationship(back_populates="settings", uselist=False)
+    car: Mapped[Car | None] = relationship(back_populates="settings", uselist=False, lazy="raise")
 
 
 class ZeekrAccount(Base):
@@ -105,7 +113,26 @@ class ZeekrAccount(Base):
         DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False
     )
 
-    cars: Mapped[list[Car]] = relationship(back_populates="account")
+    cars: Mapped[list[Car]] = relationship(back_populates="account", lazy="raise")
+
+
+class WebUser(Base):
+    """Local administrator user for ZeekrMate Web UI authentication."""
+
+    __tablename__ = "web_users"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    username: Mapped[str] = mapped_column(String(120), unique=True, nullable=False)
+    password_hash: Mapped[str] = mapped_column(Text, nullable=False)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    token_version: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
+    last_login_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    inserted_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, nullable=False
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False
+    )
 
 
 class Car(Base):
@@ -139,8 +166,10 @@ class Car(Base):
         DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False
     )
 
-    settings: Mapped[CarSettings] = relationship(back_populates="car")
-    account: Mapped[ZeekrAccount | None] = relationship(back_populates="cars")
+    settings: Mapped[CarSettings] = relationship(back_populates="car", lazy="raise")
+    account: Mapped[ZeekrAccount | None] = relationship(back_populates="cars", lazy="raise")
+
+    __table_args__ = (Index("ix_cars_account_id", "account_id"),)
 
 
 class Address(Base):
@@ -164,7 +193,9 @@ class Address(Base):
     state: Mapped[str | None] = mapped_column(String(255), nullable=True)
     state_district: Mapped[str | None] = mapped_column(String(255), nullable=True)
     country: Mapped[str | None] = mapped_column(String(255), nullable=True)
-    raw: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
+    raw: Mapped[dict[str, Any] | None] = mapped_column(
+        JSON().with_variant(JSONB(), "postgresql"), nullable=True
+    )
 
     inserted_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utcnow, nullable=False
@@ -173,7 +204,10 @@ class Address(Base):
         DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False
     )
 
-    __table_args__ = (Index("ix_addresses_osm_id_osm_type", "osm_id", "osm_type", unique=True),)
+    __table_args__ = (
+        Index("ix_addresses_osm_id_osm_type", "osm_id", "osm_type", unique=True),
+        Index("ix_addresses_lat_lon", "latitude", "longitude"),
+    )
 
 
 class GeoFence(Base):
@@ -225,10 +259,12 @@ class Drive(Base):
     descent: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
     start_position_id: Mapped[int | None] = mapped_column(
+        PKBigInt,
         ForeignKey("positions.id", ondelete="SET NULL", use_alter=True, name="fk_drives_start_pos"),
         nullable=True,
     )
     end_position_id: Mapped[int | None] = mapped_column(
+        PKBigInt,
         ForeignKey("positions.id", ondelete="SET NULL", use_alter=True, name="fk_drives_end_pos"),
         nullable=True,
     )
@@ -252,7 +288,17 @@ class Drive(Base):
     source: Mapped[str] = mapped_column(String(24), default="live", nullable=False)
 
     __table_args__ = (
+        CheckConstraint(
+            "end_date IS NULL OR end_date >= start_date", name="drives_positive_duration"
+        ),
         Index("ix_drives_car_start_date", "car_id", "start_date"),
+        Index(
+            "uq_drives_car_open",
+            "car_id",
+            unique=True,
+            postgresql_where=text("end_date IS NULL"),
+            sqlite_where=text("end_date IS NULL"),
+        ),
         Index(
             "uq_drives_car_zeekr_trip",
             "car_id",
@@ -261,6 +307,12 @@ class Drive(Base):
             postgresql_where=text("zeekr_trip_id IS NOT NULL"),
             sqlite_where=text("zeekr_trip_id IS NOT NULL"),
         ),
+        Index("ix_drives_start_position_id", "start_position_id"),
+        Index("ix_drives_end_position_id", "end_position_id"),
+        Index("ix_drives_start_address_id", "start_address_id"),
+        Index("ix_drives_end_address_id", "end_address_id"),
+        Index("ix_drives_start_geofence_id", "start_geofence_id"),
+        Index("ix_drives_end_geofence_id", "end_geofence_id"),
     )
 
 
@@ -269,7 +321,7 @@ class Position(Base):
 
     __tablename__ = "positions"
 
-    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    id: Mapped[int] = mapped_column(PKBigInt, primary_key=True, autoincrement=True)
     car_id: Mapped[int] = mapped_column(ForeignKey("cars.id", ondelete="CASCADE"), nullable=False)
     drive_id: Mapped[int | None] = mapped_column(
         ForeignKey("drives.id", ondelete="SET NULL"), nullable=True
@@ -316,7 +368,7 @@ class ChargingProcess(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     car_id: Mapped[int] = mapped_column(ForeignKey("cars.id", ondelete="CASCADE"), nullable=False)
     position_id: Mapped[int | None] = mapped_column(
-        ForeignKey("positions.id", ondelete="SET NULL"), nullable=True
+        PKBigInt, ForeignKey("positions.id", ondelete="SET NULL"), nullable=True
     )
     address_id: Mapped[int | None] = mapped_column(
         ForeignKey("addresses.id", ondelete="SET NULL"), nullable=True
@@ -339,7 +391,23 @@ class ChargingProcess(Base):
     cost: Mapped[Decimal | None] = mapped_column(Numeric(8, 2), nullable=True)
     cost_manual: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
 
-    __table_args__ = (Index("ix_charging_processes_car_start", "car_id", "start_date"),)
+    __table_args__ = (
+        CheckConstraint(
+            "end_date IS NULL OR end_date >= start_date",
+            name="charging_processes_positive_duration",
+        ),
+        Index("ix_charging_processes_car_start", "car_id", "start_date"),
+        Index(
+            "uq_charging_processes_car_open",
+            "car_id",
+            unique=True,
+            postgresql_where=text("end_date IS NULL"),
+            sqlite_where=text("end_date IS NULL"),
+        ),
+        Index("ix_charging_processes_position_id", "position_id"),
+        Index("ix_charging_processes_address_id", "address_id"),
+        Index("ix_charging_processes_geofence_id", "geofence_id"),
+    )
 
 
 class Charge(Base):
@@ -347,7 +415,7 @@ class Charge(Base):
 
     __tablename__ = "charges"
 
-    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    id: Mapped[int] = mapped_column(PKBigInt, primary_key=True, autoincrement=True)
     charging_process_id: Mapped[int] = mapped_column(
         ForeignKey("charging_processes.id", ondelete="CASCADE"), nullable=False
     )

@@ -9,6 +9,31 @@ from typing import Any
 from .types import ChargingSnapshot, JourneySummary, TelemetrySnapshot, TrackPoint
 
 CHARGING_STATES = {"1", "2", "15"}
+RANGE_SENTINEL_VALUES = {1023, 2047, 4095, 65535}
+
+
+def _clean_range_km(
+    raw_val: Any,
+    *,
+    soc_pct: float | None = None,
+    disallow_zero_with_soc: bool = True,
+) -> float | None:
+    """Reject negative ranges, CAN-bus SNA sentinels (e.g. 1023/2047), and 0 km wake glitches."""
+    val = _to_float(raw_val)
+    if val is None or val < 0:
+        return None
+    if round(val) in RANGE_SENTINEL_VALUES or val >= 2047.0:
+        return None
+    if disallow_zero_with_soc and val == 0.0 and (soc_pct is None or soc_pct >= 5.0):
+        return None
+    return val
+
+
+def _first_not_none(*values: Any) -> Any:
+    for value in values:
+        if value is not None and value != "":
+            return value
+    return None
 
 
 def _to_float(value: Any) -> float | None:
@@ -25,7 +50,7 @@ def _to_int(value: Any) -> int | None:
     if value is None or isinstance(value, bool):
         return None
     try:
-        return int(round(float(value)))
+        return round(float(value))
     except (TypeError, ValueError):
         return None
 
@@ -180,7 +205,27 @@ def parse_vehicle_status(
     engine_raw = basic.get("engineStatus")
     engine_status = str(engine_raw).strip().lower() if engine_raw is not None else None
 
-    outside_temp = _to_float(climate.get("exteriorTemp") or climate.get("outsideTemp"))
+    outside_temp = _to_float(
+        _first_not_none(climate.get("exteriorTemp"), climate.get("outsideTemp"))
+    )
+
+    soc_pct = _to_float(ev.get("chargeLevel"))
+    range_km = _clean_range_km(
+        ev.get("distanceToEmptyOnBatteryOnly"),
+        soc_pct=soc_pct,
+        disallow_zero_with_soc=True,
+    )
+    raw_p100 = _clean_range_km(
+        ev.get("distanceToEmptyOnBattery100Soc"),
+        soc_pct=soc_pct,
+        disallow_zero_with_soc=True,
+    )
+    if raw_p100 is not None and (range_km is None or raw_p100 >= range_km):
+        projected_100 = raw_p100
+    elif range_km is not None and soc_pct is not None and soc_pct > 0:
+        projected_100 = round((range_km / soc_pct) * 100.0, 1)
+    else:
+        projected_100 = raw_p100
 
     return TelemetrySnapshot(
         timestamp=ts,
@@ -190,10 +235,13 @@ def parse_vehicle_status(
         latitude=lat,
         longitude=lon,
         odometer_km=_to_float(maint.get("odometer")),
-        battery_level=_to_int(ev.get("chargeLevel")),
-        range_km=_to_float(ev.get("distanceToEmptyOnBatteryOnly")),
-        projected_100_range_km=_to_float(ev.get("distanceToEmptyOnBattery100Soc")),
-        projected_20_range_km=_to_float(ev.get("distanceToEmptyOnBattery20Soc")),
+        battery_level=_to_int(soc_pct),
+        range_km=range_km,
+        projected_100_range_km=projected_100,
+        projected_20_range_km=_clean_range_km(
+            ev.get("distanceToEmptyOnBattery20Soc"),
+            disallow_zero_with_soc=True,
+        ),
         avg_consumption_kwh_100km=_to_float(ev.get("averPowerConsumption")),
         interior_temp_c=_to_float(climate.get("interiorTemp")),
         outside_temp_c=outside_temp,
@@ -287,10 +335,18 @@ def parse_journey_log(raw: dict[str, Any]) -> list[JourneySummary]:
         if duration_s is None:
             duration_s = max(0, int((end_dt - start_dt).total_seconds()))
 
-        start_lat = _to_float(item.get("startLatitude")) or _to_float(first_pt.get("latitude"))
-        start_lon = _to_float(item.get("startLongitude")) or _to_float(first_pt.get("longitude"))
-        end_lat = _to_float(item.get("endLatitude")) or _to_float(last_pt.get("latitude"))
-        end_lon = _to_float(item.get("endLongitude")) or _to_float(last_pt.get("longitude"))
+        start_lat = _first_not_none(
+            _to_float(item.get("startLatitude")), _to_float(first_pt.get("latitude"))
+        )
+        start_lon = _first_not_none(
+            _to_float(item.get("startLongitude")), _to_float(first_pt.get("longitude"))
+        )
+        end_lat = _first_not_none(
+            _to_float(item.get("endLatitude")), _to_float(last_pt.get("latitude"))
+        )
+        end_lon = _first_not_none(
+            _to_float(item.get("endLongitude")), _to_float(last_pt.get("longitude"))
+        )
 
         parsed.append(
             JourneySummary(
@@ -335,13 +391,15 @@ def parse_trackpoints(raw: dict[str, Any] | list[Any]) -> list[TrackPoint]:
     for item in items:
         if not isinstance(item, dict):
             continue
-        lat = _to_float(item.get("latitude") or item.get("lat"))
-        lon = _to_float(item.get("longitude") or item.get("lon") or item.get("lng"))
+        lat = _to_float(_first_not_none(item.get("latitude"), item.get("lat")))
+        lon = _to_float(_first_not_none(item.get("longitude"), item.get("lon"), item.get("lng")))
         ts = _ms_to_datetime(
-            item.get("createTime")
-            or item.get("gpsTime")
-            or item.get("timestamp")
-            or item.get("time")
+            _first_not_none(
+                item.get("createTime"),
+                item.get("gpsTime"),
+                item.get("timestamp"),
+                item.get("time"),
+            )
         )
         if lat is None or lon is None or ts is None:
             continue
@@ -350,8 +408,8 @@ def parse_trackpoints(raw: dict[str, Any] | list[Any]) -> list[TrackPoint]:
                 timestamp=ts,
                 latitude=lat,
                 longitude=lon,
-                speed_kmh=_to_float(item.get("speed") or item.get("gpsSpeed")),
-                elevation_m=_to_int(item.get("altitude") or item.get("elevation")),
+                speed_kmh=_to_float(_first_not_none(item.get("speed"), item.get("gpsSpeed"))),
+                elevation_m=_to_int(_first_not_none(item.get("altitude"), item.get("elevation"))),
             )
         )
     points.sort(key=lambda pt: pt.timestamp)

@@ -8,7 +8,7 @@ from sqlalchemy import select
 
 from zeekrmate.db.base import Base, create_engine_and_sessionmaker
 from zeekrmate.db.models import Car, CarSettings, Charge, ChargingProcess, Drive, GeoFence, State
-from zeekrmate.engine.state_machine import VehicleStateTracker
+from zeekrmate.engine.state_machine import VehicleStateTracker, compute_ideal_range_km
 from zeekrmate.zeekr.types import ChargingSnapshot, TelemetrySnapshot
 
 
@@ -144,6 +144,7 @@ async def test_drive_segmentation_and_state_transitions():
         assert len(drives) == 1
         assert drives[0].distance == pytest.approx(3.0, abs=0.05)
         assert drives[0].end_date is not None
+        assert drives[0].avg_speed_kmh is not None and drives[0].avg_speed_kmh > 0
 
         states = (await session.execute(select(State).order_by(State.start_date))).scalars().all()
         assert [s.state for s in states] == ["asleep", "driving", "online"]
@@ -236,3 +237,170 @@ async def test_charging_trapezoidal_energy_and_cost():
         assert charges[0].charger_phases is None
 
     await engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_cached_cloud_polls_do_not_spike_speed_and_close_drive_computes_metrics():
+    """20s polls with 60s cached GPS/odometer updates must measure true ~108 km/h, not ~324 km/h."""
+    engine, sf = create_engine_and_sessionmaker("sqlite+aiosqlite:///:memory:")
+    async with engine.begin() as conn:
+        await conn.run_sync(Base.metadata.create_all)
+
+    t0 = datetime(2026, 12, 16, 7, 0, 0, tzinfo=UTC)
+    tracker = VehicleStateTracker(stop_hysteresis_s=40)
+
+    async with sf() as session:
+        cfg = CarSettings(usable_kwh_new=Decimal("94.00"))
+        session.add(cfg)
+        await session.flush()
+        car = Car(vin="VIN7X", name="Zeekr 7X LR", settings_id=cfg.id)
+        session.add(car)
+        await session.flush()
+
+        # t=0s: initial moving point
+        await tracker.process_snapshot(
+            session,
+            car,
+            cfg,
+            _snap(
+                t0,
+                usage_mode="4",
+                engine_status="engine-running",
+                odometer=100.0,
+                soc=70,
+                lat=41.680000,
+                lon=-0.900000,
+            ),
+        )
+        # t=20s and t=40s: cloud returns cached coordinates & integer odometer
+        await tracker.process_snapshot(
+            session,
+            car,
+            cfg,
+            _snap(
+                t0 + timedelta(seconds=20),
+                usage_mode="4",
+                engine_status="engine-running",
+                odometer=100.0,
+                soc=70,
+                lat=41.680000,
+                lon=-0.900000,
+            ),
+        )
+        await tracker.process_snapshot(
+            session,
+            car,
+            cfg,
+            _snap(
+                t0 + timedelta(seconds=40),
+                usage_mode="4",
+                engine_status="engine-running",
+                odometer=100.0,
+                soc=69,
+                lat=41.680000,
+                lon=-0.900000,
+            ),
+        )
+        # t=60s: real car update (+1.8 km east, integer odometer jumped +2 km)
+        await tracker.process_snapshot(
+            session,
+            car,
+            cfg,
+            _snap(
+                t0 + timedelta(seconds=60),
+                usage_mode="4",
+                engine_status="engine-running",
+                odometer=102.0,
+                soc=68,
+                lat=41.680000,
+                lon=-0.878400,
+            ),
+        )
+        # t=120s: parked beyond hysteresis -> closes drive
+        await tracker.process_snapshot(
+            session,
+            car,
+            cfg,
+            _snap(
+                t0 + timedelta(seconds=120),
+                usage_mode="1",
+                engine_status="engine-off",
+                odometer=102.0,
+                soc=68,
+                lat=41.680000,
+                lon=-0.878400,
+            ),
+        )
+        await session.commit()
+
+        drive = (await session.execute(select(Drive))).scalar_one()
+        assert drive.speed_max is not None
+        assert 95 <= drive.speed_max <= 120
+        # End position is at t=60s (before post-park hysteresis), so 2.0 km / 60s = 120.0 km/h
+        assert drive.avg_speed_kmh == pytest.approx(120.0, abs=1.0)
+        # 2% of 94 kWh = 1.88 kWh over 2.0 km -> 94.0 kWh/100km
+        assert drive.consumption_kwh_per_100km == pytest.approx(94.0, abs=0.5)
+
+    await engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_charging_resumes_open_session_after_tracker_restart():
+    engine, sf = create_engine_and_sessionmaker("sqlite+aiosqlite:///:memory:")
+    async with engine.begin() as conn:
+        await conn.run_sync(Base.metadata.create_all)
+
+    t0 = datetime(2026, 12, 16, 7, 17, 0, tzinfo=UTC)
+    tracker1 = VehicleStateTracker()
+
+    async with sf() as session:
+        cfg = CarSettings(usable_kwh_new=Decimal("94.00"))
+        session.add(cfg)
+        await session.flush()
+        car = Car(vin="VIN7X", name="Zeekr 7X LR", settings_id=cfg.id)
+        session.add(car)
+        await session.flush()
+
+        c1 = ChargingSnapshot(
+            timestamp=t0,
+            charge_power_kw=10.0,
+            charge_voltage_v=230.0,
+            charge_current_a=15.0,
+            charge_speed_kmh=None,
+            charger_phases=3,
+            is_dc_fast=False,
+            raw_charger_state="2",
+        )
+        await tracker1.process_snapshot(session, car, cfg, _snap(t0, is_charging=True, soc=62), c1)
+        await session.commit()
+
+        # Simulate process restart: new tracker instance with empty in-memory runtimes
+        tracker2 = VehicleStateTracker()
+        t1 = t0 + timedelta(minutes=6)
+        c2 = ChargingSnapshot(
+            timestamp=t1,
+            charge_power_kw=10.0,
+            charge_voltage_v=230.0,
+            charge_current_a=15.0,
+            charge_speed_kmh=None,
+            charger_phases=3,
+            is_dc_fast=False,
+            raw_charger_state="2",
+        )
+        await tracker2.process_snapshot(session, car, cfg, _snap(t1, is_charging=True, soc=63), c2)
+        await session.commit()
+
+        cps = (await session.execute(select(ChargingProcess))).scalars().all()
+        assert len(cps) == 1
+        assert float(cps[0].charge_energy_added) == pytest.approx(1.0, abs=0.05)
+
+    await engine.dispose()
+
+
+def test_compute_ideal_range_km_uses_car_wltp_efficiency():
+    car = Car(vin="VIN7X", efficiency=0.153, settings_id=1)
+    cfg = CarSettings(usable_kwh_new=Decimal("94.00"))
+    snap = _snap(datetime(2026, 12, 16, 12, 0, tzinfo=UTC), soc=79)
+    ideal = compute_ideal_range_km(snap, car, cfg)
+    assert ideal is not None
+    assert float(ideal) == pytest.approx(485.36, abs=0.1)

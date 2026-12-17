@@ -144,4 +144,11 @@ async def test_nominatim_geocoder_cache_and_http():
             all_addrs = (await session.execute(select(Address))).scalars().all()
             assert len(all_addrs) == 1
 
+        assert geocoder._owned_client is not None
+        assert not geocoder._owned_client.is_closed
+        owned_ref = geocoder._owned_client
+        await geocoder.aclose()
+        assert owned_ref.is_closed
+        assert geocoder._owned_client is None
+
     await engine.dispose()

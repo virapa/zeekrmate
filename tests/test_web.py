@@ -1,9 +1,12 @@
 """End-to-end tests for FastAPI administration Web UI and JSON endpoints."""
 
+import asyncio
 import json
+import time
 from datetime import UTC, datetime
 from decimal import Decimal
 from types import SimpleNamespace
+from urllib.parse import quote
 
 import httpx
 import pytest
@@ -12,6 +15,7 @@ from zeekrmate.config import AppConfig
 from zeekrmate.db.base import Base, create_engine_and_sessionmaker
 from zeekrmate.db.models import Car, CarSettings, ChargingProcess, Position
 from zeekrmate.web.app import create_app
+from zeekrmate.zeekr.adapter import JourneyLogUnauthorizedError
 
 
 class FakeClientForWeb:
@@ -40,6 +44,11 @@ class FakeClientForWeb:
         return {}
 
     def get_journey_log(self, vin: str, **kwargs):
+        delay_s = getattr(self, "journey_log_delay_s", 0.0)
+        if delay_s > 0:
+            time.sleep(delay_s)
+        if getattr(self, "fail_journey_log_unauthorized", False):
+            raise JourneyLogUnauthorizedError("Journey Log no autorizado (código 079001)")
         return {"data": []}
 
     def get_trip_trackpoints(self, vin: str, report_time: int, trip_id: int):
@@ -57,15 +66,20 @@ async def test_web_ui_full_flows():
         enable_worker=False,
         mqtt_enabled=False,
         grafana_url="http://localhost:3001",
+        web_auth_enabled=False,
     )
     app = create_app(config=cfg, session_factory=sf, client_factory=FakeClientForWeb)
 
     transport = httpx.ASGITransport(app=app)
     async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
-        # 1. Healthcheck
+        # 1. Healthcheck + OpenAPI response schemas
         r_health = await client.get("/healthz")
         assert r_health.status_code == 200
         assert r_health.json()["status"] == "ok"
+
+        openapi = app.openapi()
+        assert "HealthResponse" in openapi["components"]["schemas"]
+        assert "VehicleSummaryResponse" in openapi["components"]["schemas"]
 
         # 2. Empty dashboard
         r_home = await client.get("/")
@@ -119,6 +133,35 @@ async def test_web_ui_full_flows():
         assert r_part.status_code == 200
         assert "Mi 7X LR" in r_part.text
 
+        # 5.5 Backfill success and 079001 restricted popup on dashboard
+        r_bf_ok = await client.post(f"/cars/{car_id}/backfill", follow_redirects=False)
+        assert r_bf_ok.status_code == 303
+        assert "message=" in r_bf_ok.headers["location"]
+
+        app.state.orchestrator._adapters[1]._client.fail_journey_log_unauthorized = True
+        r_bf_restricted = await client.post(f"/cars/{car_id}/backfill", follow_redirects=False)
+        assert r_bf_restricted.status_code == 303
+        assert r_bf_restricted.headers["location"] == "/?journey_log_restricted=1"
+
+        r_modal = await client.get("/?journey_log_restricted=1")
+        assert r_modal.status_code == 200
+        assert "journey-log-modal" in r_modal.text
+        assert "079001" in r_modal.text
+        assert "cuenta secundaria/compartida" in r_modal.text
+        app.state.orchestrator._adapters[1]._client.fail_journey_log_unauthorized = False
+
+        # Slow backfill hands off cleanly to background task without blocking HTTP response
+        app.state.config.backfill_http_timeout_s = 0.05
+        app.state.orchestrator._adapters[1]._client.journey_log_delay_s = 0.2
+        r_bf_bg = await client.post(f"/cars/{car_id}/backfill", follow_redirects=False)
+        assert r_bf_bg.status_code == 303
+        assert "segundo%20plano" in r_bf_bg.headers["location"]
+        bg_task = app.state.orchestrator._backfill_tasks.get(car_id)
+        if bg_task is not None:
+            await asyncio.wait_for(bg_task, timeout=2.0)
+        app.state.orchestrator._adapters[1]._client.journey_log_delay_s = 0.0
+        app.state.config.backfill_http_timeout_s = 20.0
+
         # 6. Insert a charging process and create geofence recalculating cost
         async with sf() as session:
             pos = Position(
@@ -162,6 +205,18 @@ async def test_web_ui_full_flows():
         assert r_charges.status_code == 200
         assert "5.00" in r_charges.text  # 30 * 0.15 + 0.50 = 5.00
 
+        # Filtering by car_id and resetting back to "Todos los vehículos" (?car_id=)
+        r_charges_car = await client.get(f"/charges?car_id={car_id}")
+        assert r_charges_car.status_code == 200
+        assert "5.00" in r_charges_car.text
+
+        r_charges_all = await client.get("/charges?car_id=")
+        assert r_charges_all.status_code == 200
+        assert "5.00" in r_charges_all.text
+
+        r_charges_bad = await client.get("/charges?car_id=notanint")
+        assert r_charges_bad.status_code == 422
+
         # 7. Manual charge cost override
         r_override = await client.post(
             f"/charge-cost/{cp_id}",
@@ -186,6 +241,8 @@ async def test_web_ui_full_flows():
             follow_redirects=False,
         )
         assert r_set_g.status_code == 303
+        assert app.state.global_settings_cache is not None
+        assert app.state.global_settings_cache.currency == "EUR"
 
         r_set_c = await client.post(
             f"/settings/car/{car_id}",
@@ -203,6 +260,9 @@ async def test_web_ui_full_flows():
             follow_redirects=False,
         )
         assert r_set_c.status_code == 303
+        expected_loc = f"/settings?message={quote('Ajustes del vehículo guardados')}"
+        assert r_set_c.headers["location"] == expected_loc
+        assert r_set_c.headers["location"].isascii()
 
         r_settings = await client.get("/settings")
         assert r_settings.status_code == 200
@@ -215,4 +275,9 @@ async def test_web_ui_full_flows():
             assert cs.poll_active_s == 15
             assert cs.max_dc_charge_kw == 400
 
+    await orchestrator_cleanup(app)
     await engine.dispose()
+
+
+async def orchestrator_cleanup(app):
+    await app.state.orchestrator.stop()

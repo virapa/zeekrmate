@@ -1,25 +1,26 @@
 {% extends "base.html" %}
-{% block title %}Cuentas Zeekr — ZeekrMate{% endblock %}
+{% block title %}{{ t('accounts.title') }}{% endblock %}
 {% block content %}
 <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
   <div class="card p-6 space-y-4">
-    <h1 class="text-xl font-semibold text-white">Conectar Cuenta Zeekr</h1>
+    <h1 class="text-xl font-semibold text-white">{{ t('accounts.connect_heading') }}</h1>
     <div class="rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-amber-200">
-      <strong>Importante (Sesión única):</strong> La nube de Zeekr cierra otras sesiones activas de la misma cuenta. Crea una <strong>cuenta secundaria compartida</strong> desde la app oficial de Zeekr y úsala aquí (alimentando Home Assistant vía MQTT Discovery).
+      <strong>{{ t('accounts.single_session_warning_title') }}</strong> {{ t('accounts.single_session_warning_body') }}
     </div>
 
     <form method="post" action="/accounts" enctype="multipart/form-data" class="space-y-3 text-sm">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
       <div>
-        <label class="block text-xs text-slate-400 mb-1">Etiqueta</label>
-        <input name="label" value="Zeekr EU Secundaria" class="w-full rounded-lg bg-slate-900 border border-slate-700 px-3 py-2 text-white" required />
+        <label class="block text-xs text-slate-400 mb-1">{{ t('accounts.label') }}</label>
+        <input name="label" value="{{ t('accounts.default_label') }}" class="w-full rounded-lg bg-slate-900 border border-slate-700 px-3 py-2 text-white" required />
       </div>
       <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
         <div class="sm:col-span-2">
-          <label class="block text-xs text-slate-400 mb-1">Email cuenta Zeekr</label>
-          <input name="username" type="email" placeholder="zeekrmate@ejemplo.com" class="w-full rounded-lg bg-slate-900 border border-slate-700 px-3 py-2 text-white" required />
+          <label class="block text-xs text-slate-400 mb-1">{{ t('accounts.email_label') }}</label>
+          <input name="username" type="email" placeholder="{{ t('accounts.email_placeholder') }}" class="w-full rounded-lg bg-slate-900 border border-slate-700 px-3 py-2 text-white" required />
         </div>
         <div>
-          <label class="block text-xs text-slate-400 mb-1">País</label>
+          <label class="block text-xs text-slate-400 mb-1">{{ t('accounts.country') }}</label>
           <select name="country_code" class="w-full rounded-lg bg-slate-900 border border-slate-700 px-3 py-2 text-white" required>
             {% for group_label, countries in country_groups %}
             <optgroup label="{{ group_label }}">
@@ -32,49 +33,49 @@
         </div>
       </div>
       <div>
-        <label class="block text-xs text-slate-400 mb-1">Contraseña</label>
+        <label class="block text-xs text-slate-400 mb-1">{{ t('accounts.password') }}</label>
         <input name="password" type="password" class="w-full rounded-lg bg-slate-900 border border-slate-700 px-3 py-2 text-white" required />
       </div>
 
       <div class="pt-2 border-t border-slate-800 space-y-2">
-        <div class="text-xs font-semibold text-slate-300">Secretos APK (HMAC / RSA / VIN AES)</div>
+        <div class="text-xs font-semibold text-slate-300">{{ t('accounts.apk_secrets_heading') }}</div>
         {% if has_secrets_file %}
         <label class="flex items-center gap-2 text-xs text-emerald-300 bg-emerald-500/10 border border-emerald-500/30 rounded-lg p-2.5">
           <input type="checkbox" name="use_env_secrets_file" value="1" checked />
-          <span>Usar archivo montado en <code>ZEEKR_SECRETS_FILE</code></span>
+          <span>{{ t('accounts.use_env_secrets_file') }} <code>ZEEKR_SECRETS_FILE</code></span>
         </label>
         {% endif %}
         <div>
-          <label class="block text-xs text-slate-400 mb-1">Subir JSON (<code>zeekr_secrets.json</code>)</label>
+          <label class="block text-xs text-slate-400 mb-1">{{ t('accounts.upload_secrets_json') }} (<code>zeekr_secrets.json</code>)</label>
           <input name="secrets_file" type="file" accept=".json" class="w-full text-xs text-slate-300" />
         </div>
         <div>
-          <label class="block text-xs text-slate-400 mb-1">O pegar JSON de secretos</label>
+          <label class="block text-xs text-slate-400 mb-1">{{ t('accounts.paste_secrets_json') }}</label>
           <textarea name="secrets_json" rows="3" placeholder='{"hmac_access_key": "...", "hmac_secret_key": "...", "password_public_key": "...", "vin_key": "...", "vin_iv": "..."}' class="w-full rounded-lg bg-slate-900 border border-slate-700 px-3 py-2 text-xs font-mono text-white"></textarea>
         </div>
         <details class="text-xs text-slate-400">
-          <summary class="cursor-pointer hover:text-slate-200">O introducir campos individuales</summary>
+          <summary class="cursor-pointer hover:text-slate-200">{{ t('accounts.enter_individual_fields') }}</summary>
           <div class="grid grid-cols-1 gap-2 mt-2">
-            <input name="hmac_access_key" placeholder="HMAC Access Key" class="rounded bg-slate-900 border border-slate-700 px-2.5 py-1.5 text-white" />
-            <input name="hmac_secret_key" placeholder="HMAC Secret Key" class="rounded bg-slate-900 border border-slate-700 px-2.5 py-1.5 text-white" />
-            <input name="password_public_key" placeholder="Password Public Key (RSA Base64)" class="rounded bg-slate-900 border border-slate-700 px-2.5 py-1.5 text-white" />
+            <input name="hmac_access_key" placeholder="{{ t('accounts.hmac_access_key') }}" class="rounded bg-slate-900 border border-slate-700 px-2.5 py-1.5 text-white" />
+            <input name="hmac_secret_key" placeholder="{{ t('accounts.hmac_secret_key') }}" class="rounded bg-slate-900 border border-slate-700 px-2.5 py-1.5 text-white" />
+            <input name="password_public_key" placeholder="{{ t('accounts.password_public_key') }}" class="rounded bg-slate-900 border border-slate-700 px-2.5 py-1.5 text-white" />
             <div class="grid grid-cols-2 gap-2">
-              <input name="vin_key" placeholder="VIN Key" class="rounded bg-slate-900 border border-slate-700 px-2.5 py-1.5 text-white" />
-              <input name="vin_iv" placeholder="VIN IV" class="rounded bg-slate-900 border border-slate-700 px-2.5 py-1.5 text-white" />
+              <input name="vin_key" placeholder="{{ t('accounts.vin_key') }}" class="rounded bg-slate-900 border border-slate-700 px-2.5 py-1.5 text-white" />
+              <input name="vin_iv" placeholder="{{ t('accounts.vin_iv') }}" class="rounded bg-slate-900 border border-slate-700 px-2.5 py-1.5 text-white" />
             </div>
-            <input name="prod_secret" placeholder="Prod Secret (opcional)" class="rounded bg-slate-900 border border-slate-700 px-2.5 py-1.5 text-white" />
+            <input name="prod_secret" placeholder="{{ t('accounts.prod_secret_placeholder') }}" class="rounded bg-slate-900 border border-slate-700 px-2.5 py-1.5 text-white" />
           </div>
         </details>
       </div>
 
-      <button type="submit" class="w-full py-2.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-semibold">Guardar y Probar Conexión</button>
+      <button type="submit" class="w-full py-2.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-semibold">{{ t('accounts.save_and_test') }}</button>
     </form>
   </div>
 
   <div class="card p-6 space-y-4">
-    <h2 class="text-xl font-semibold text-white">Cuentas Configuradas</h2>
+    <h2 class="text-xl font-semibold text-white">{{ t('accounts.configured_heading') }}</h2>
     {% if not accounts %}
-    <p class="text-sm text-slate-400">Aún no hay cuentas guardadas.</p>
+    <p class="text-sm text-slate-400">{{ t('accounts.empty') }}</p>
     {% else %}
     <div class="space-y-3">
       {% for acc in accounts %}
@@ -82,23 +83,26 @@
         <div class="flex items-center justify-between">
           <div>
             <div class="font-semibold text-white">{{ acc.label }}</div>
-            <div class="text-xs text-slate-400">{{ acc.username }} · {{ acc.country_code }} ({{ acc.region_code or 'sin región' }})</div>
+            <div class="text-xs text-slate-400">{{ acc.username }} · {{ acc.country_code }} ({{ acc.region_code or t('accounts.no_region') }})</div>
           </div>
-          <span class="px-2 py-0.5 rounded-full text-xs {% if acc.status == 'connected' %}bg-emerald-500/20 text-emerald-300{% elif acc.status == 'error' %}bg-rose-500/20 text-rose-300{% else %}bg-slate-700 text-slate-300{% endif %}">{{ acc.status }}</span>
+          <span class="px-2 py-0.5 rounded-full text-xs {% if acc.status == 'connected' %}bg-emerald-500/20 text-emerald-300{% elif acc.status == 'retrying' %}bg-amber-500/20 text-amber-300{% elif acc.status == 'error' %}bg-rose-500/20 text-rose-300{% else %}bg-slate-700 text-slate-300{% endif %}">{{ t('accounts.status.' ~ acc.status) }}</span>
         </div>
         {% if acc.last_error %}
         <div class="text-xs text-rose-300 bg-rose-500/10 rounded p-2">{{ acc.last_error }}</div>
         {% endif %}
-        <div class="text-xs text-slate-400">Peticiones API hoy: {{ acc.api_requests_today }} · Total: {{ acc.api_requests_total }}</div>
+        <div class="text-xs text-slate-400">{{ t('accounts.api_requests', today=acc.api_requests_today, total=acc.api_requests_total) }}</div>
         <div class="flex flex-wrap gap-2 pt-1 text-xs">
           <form method="post" action="/accounts/{{ acc.id }}/sync">
-            <button class="px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-white">Sincronizar vehículos</button>
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+            <button class="px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-white">{{ t('accounts.sync_vehicles') }}</button>
           </form>
           <form method="post" action="/accounts/{{ acc.id }}/relogin">
-            <button class="px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-amber-300">Forzar re-login</button>
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+            <button class="px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-amber-300">{{ t('accounts.force_relogin') }}</button>
           </form>
           <form method="post" action="/accounts/{{ acc.id }}/delete">
-            <button class="px-2.5 py-1 rounded bg-rose-900/40 hover:bg-rose-900/70 text-rose-200">Eliminar</button>
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+            <button class="px-2.5 py-1 rounded bg-rose-900/40 hover:bg-rose-900/70 text-rose-200">{{ t('common.delete') }}</button>
           </form>
         </div>
       </div>

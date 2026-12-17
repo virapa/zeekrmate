@@ -5,7 +5,26 @@ from __future__ import annotations
 from functools import lru_cache
 from urllib.parse import quote_plus
 
+from pydantic import AliasChoices, Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+INSECURE_ENCRYPTION_KEYS = frozenset(
+    {
+        "dev-insecure-change-me",
+        "change-me-to-a-strong-random-key",
+        "dev-local-encryption-key",
+        "changeme",
+        "secret",
+        "password",
+    }
+)
+MIN_ENCRYPTION_KEY_LENGTH = 16
+
+
+def is_weak_encryption_key(key: str) -> bool:
+    """Return True if key is empty, shorter than 16 chars, or a known placeholder."""
+    cleaned = key.strip()
+    return len(cleaned) < MIN_ENCRYPTION_KEY_LENGTH or cleaned.lower() in INSECURE_ENCRYPTION_KEYS
 
 
 class AppConfig(BaseSettings):
@@ -48,8 +67,32 @@ class AppConfig(BaseSettings):
     poll_active_s: int = 20
     max_stale_updates: int = 3
     stop_hysteresis_s: int = 120
+    relogin_retry_interval_s: int = 300
+    relogin_max_attempts: int = 3
+    zeekr_api_timeout_s: float = 30.0
+    backfill_http_timeout_s: float = 20.0
+    backup_max_compressed_mb: int = 512
+    backup_max_uncompressed_mb: int = 2048
     enable_worker: bool = True
     nominatim_url: str = "https://nominatim.openstreetmap.org"
+
+    web_auth_enabled: bool = True
+    web_auth_username: str = ""
+    web_auth_password: str = ""
+    web_auth_password_hash: str = ""
+    api_token: str = Field(
+        default="",
+        validation_alias=AliasChoices("api_token", "web_api_token"),
+    )
+    web_session_ttl_s: int = 86400 * 7
+    web_login_max_attempts: int = 5
+    web_login_window_s: int = 300
+    trusted_proxy_hops: int = 0
+
+    @property
+    def web_api_token(self) -> str:
+        """Backward-compatible alias for api_token."""
+        return self.api_token
 
     @property
     def resolved_database_url(self) -> str:

@@ -2,11 +2,12 @@
 
 import json
 from datetime import UTC, datetime
+from decimal import Decimal
 
 import pytest
 
 from zeekrmate.config import AppConfig
-from zeekrmate.db.models import Car
+from zeekrmate.db.models import Car, CarSettings
 from zeekrmate.mqtt.discovery import build_ha_discovery_messages
 from zeekrmate.mqtt.publisher import MqttPublisher
 from zeekrmate.mqtt.topics import build_car_topic_values
@@ -82,6 +83,22 @@ def test_build_car_topic_values_and_discovery():
     assert topics["fast_charger_present"] == "true"
     assert topics["geofence"] == "Ionity"
     assert json.loads(topics["location_json"])["latitude"] == 40.416775
+
+    car.efficiency = 0.200
+    cs = CarSettings(usable_kwh_new=Decimal("100.00"))
+    topics_with_cfg = build_car_topic_values(
+        car=car,
+        car_settings=cs,
+        snapshot=snap,
+        charging=charging,
+        state_name="charging",
+        geofence_name="Ionity",
+        charge_energy_added=18.25,
+        healthy=True,
+        state_since=snap.timestamp,
+    )
+    # 100 / 0.200 = 500 km full ideal -> 72% = 360.00 km
+    assert topics_with_cfg["ideal_battery_range_km"] == "360.00"
 
     disc = build_ha_discovery_messages(car, namespace="zeekrmate", discovery_prefix="homeassistant")
     disc_dict = dict(disc)

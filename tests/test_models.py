@@ -1,16 +1,22 @@
 """Tests for SQLAlchemy ORM models and schema integrity."""
 
+import asyncio
 from datetime import UTC, datetime
 from decimal import Decimal
+from pathlib import Path
 
 import pytest
-from sqlalchemy import select
-from sqlalchemy.exc import IntegrityError
+from alembic import command
+from alembic.config import Config
+from sqlalchemy import inspect, select
+from sqlalchemy.exc import IntegrityError, InvalidRequestError
+from sqlalchemy.orm import selectinload
 
 from zeekrmate.db.base import Base, create_engine_and_sessionmaker
 from zeekrmate.db.models import (
     Car,
     CarSettings,
+    ChargingProcess,
     Drive,
     GeoFence,
     GlobalSettings,
@@ -93,6 +99,7 @@ async def test_models_crud_and_constraints():
         )
         session.add(s1)
         await session.commit()
+        car_id = car.id
 
         loaded_car = (
             await session.execute(select(Car).where(Car.vin == "L6T79Z1E000000001"))
@@ -110,4 +117,67 @@ async def test_models_crud_and_constraints():
             await session.commit()
         await session.rollback()
 
+        # Partial unique index ensures only one open drive per car
+        d2 = Drive(
+            car_id=car_id,
+            start_date=datetime(2026, 12, 15, 10, 10, tzinfo=UTC),
+            source="live",
+        )
+        session.add(d2)
+        with pytest.raises(IntegrityError):
+            await session.commit()
+        await session.rollback()
+
+        # Duration check constraint rejects end_date < start_date on ChargingProcess
+        bad_cp = ChargingProcess(
+            car_id=car_id,
+            start_date=datetime(2026, 12, 15, 11, 0, tzinfo=UTC),
+            end_date=datetime(2026, 12, 15, 10, 0, tzinfo=UTC),
+        )
+        session.add(bad_cp)
+        with pytest.raises(IntegrityError):
+            await session.commit()
+        await session.rollback()
+
+    # Fresh session verifies lazy="raise" blocks implicit lazy loading while selectinload works
+    async with session_factory() as session2:
+        bare_car = (
+            await session2.execute(select(Car).where(Car.vin == "L6T79Z1E000000001"))
+        ).scalar_one()
+        with pytest.raises(InvalidRequestError):
+            _ = bare_car.settings
+
+        eager_car = (
+            await session2.execute(
+                select(Car)
+                .options(selectinload(Car.settings))
+                .where(Car.vin == "L6T79Z1E000000001")
+            )
+        ).scalar_one()
+        assert eager_car.settings.preset_key == "zeekr_7x_lr"
+
     await engine.dispose()
+
+
+def test_alembic_sqlite_upgrade_downgrade_roundtrip(tmp_path: Path):
+    db_file = tmp_path / "alembic_roundtrip.sqlite"
+    url = f"sqlite+aiosqlite:///{db_file.as_posix()}"
+    repo_root = Path(__file__).resolve().parents[1]
+    cfg = Config(str(repo_root / "alembic.ini"))
+    cfg.set_main_option("script_location", str(repo_root / "alembic"))
+    cfg.set_main_option("sqlalchemy.url", url)
+
+    command.upgrade(cfg, "head")
+    command.downgrade(cfg, "base")
+    command.upgrade(cfg, "head")
+
+    async def _check_schema() -> set[str]:
+        engine, _ = create_engine_and_sessionmaker(url)
+        try:
+            async with engine.connect() as conn:
+                return set(await conn.run_sync(lambda c: inspect(c).get_table_names()))
+        finally:
+            await engine.dispose()
+
+    tables = asyncio.run(_check_schema())
+    assert {"cars", "drives", "positions", "charging_processes", "charges", "web_users"} <= tables

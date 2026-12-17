@@ -22,9 +22,22 @@ services:
       - DEFAULT_COUNTRY_CODE=${DEFAULT_COUNTRY_CODE:-ES}
       - GRAFANA_URL=${GRAFANA_URL:-http://localhost:3000}
       - BASE_URL=${BASE_URL:-http://localhost:4000}
+      - WEB_AUTH_ENABLED=${WEB_AUTH_ENABLED:-true}
+      - WEB_AUTH_USERNAME=${WEB_AUTH_USERNAME:-}
+      - WEB_AUTH_PASSWORD=${WEB_AUTH_PASSWORD:-}
+      - WEB_AUTH_PASSWORD_HASH=${WEB_AUTH_PASSWORD_HASH:-}
+      - API_TOKEN=${API_TOKEN:-}
+      - TRUSTED_PROXY_HOPS=${TRUSTED_PROXY_HOPS:-0}
       - TZ=${TZ:-Europe/Madrid}
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m,noexec,nosuid,nodev
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
     ports:
-      - "${ZEEKR_WEB_PORT:-4000}:4000"
+      - "${BIND_ADDR:-127.0.0.1}:${ZEEKR_WEB_PORT:-4000}:4000"
     depends_on:
       database:
         condition: service_healthy
@@ -39,6 +52,8 @@ services:
       - POSTGRES_DB=${DATABASE_NAME:-zeekrmate}
     volumes:
       - zeekrmate-db:/var/lib/postgresql/data
+    security_opt:
+      - no-new-privileges:true
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${DATABASE_USER:-zeekrmate} -d ${DATABASE_NAME:-zeekrmate}"]
       interval: 5s
@@ -56,9 +71,13 @@ services:
       - DATABASE_HOST=${DATABASE_HOST:-database}
       - DATABASE_PORT=${DATABASE_PORT:-5432}
       - GF_SECURITY_ADMIN_USER=${GRAFANA_ADMIN_USER:-admin}
-      - GF_SECURITY_ADMIN_PASSWORD=${GRAFANA_ADMIN_PASSWORD:-admin}
+      - GF_SECURITY_ADMIN_PASSWORD=${GRAFANA_ADMIN_PASSWORD:?Set GRAFANA_ADMIN_PASSWORD in .env}
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
     ports:
-      - "${GRAFANA_PORT:-3000}:3000"
+      - "${BIND_ADDR:-127.0.0.1}:${GRAFANA_PORT:-3000}:3000"
     volumes:
       - zeekrmate-grafana:/var/lib/grafana
     depends_on:
@@ -70,8 +89,10 @@ services:
     container_name: zeekrmate-mosquitto
     restart: unless-stopped
     command: mosquitto -c /mosquitto-no-auth.conf
+    security_opt:
+      - no-new-privileges:true
     ports:
-      - "${MQTT_PORT:-1883}:1883"
+      - "${MQTT_BIND_ADDR:-127.0.0.1}:${MQTT_PORT:-1883}:1883"
     volumes:
       - mosquitto-conf:/mosquitto/config
       - mosquitto-data:/mosquitto/data

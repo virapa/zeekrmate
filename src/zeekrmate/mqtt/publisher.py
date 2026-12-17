@@ -10,7 +10,7 @@ import aiomqtt
 import structlog
 
 from zeekrmate.config import AppConfig
-from zeekrmate.db.models import Car
+from zeekrmate.db.models import Car, CarSettings
 from zeekrmate.zeekr.types import ChargingSnapshot, TelemetrySnapshot
 
 from .discovery import build_ha_discovery_messages
@@ -27,6 +27,7 @@ class MqttPublisher:
         self._client: aiomqtt.Client | None = None
         self._connected = False
         self._running = False
+        self._stop_event = asyncio.Event()
         self._task: asyncio.Task[None] | None = None
         self._last_published: dict[str, str] = {}
         self._discovered_vins: set[str] = set()
@@ -41,19 +42,23 @@ class MqttPublisher:
         if not self.config.mqtt_enabled:
             return
         self._running = True
+        self._stop_event.clear()
         self._task = asyncio.create_task(self._connection_loop(), name="zeekrmate-mqtt")
 
     async def stop(self) -> None:
         """Publish offline status and disconnect cleanly."""
         self._running = False
+        self._stop_event.set()
         if self._client is not None and self._connected:
             try:
-                await self._client.publish(
-                    f"{self.config.mqtt_namespace}/status",
-                    payload="offline",
-                    retain=True,
-                    qos=1,
-                )
+                async with asyncio.timeout(5.0):
+                    async with self._publish_lock:
+                        await self._client.publish(
+                            f"{self.config.mqtt_namespace}/status",
+                            payload="offline",
+                            retain=True,
+                            qos=1,
+                        )
             except Exception:
                 pass
         if self._task is not None:
@@ -96,8 +101,7 @@ class MqttPublisher:
                         host=self.config.mqtt_host,
                         port=self.config.mqtt_port,
                     )
-                    while self._running:
-                        await asyncio.sleep(5)
+                    await self._stop_event.wait()
             except asyncio.CancelledError:
                 raise
             except Exception as exc:
@@ -133,6 +137,7 @@ class MqttPublisher:
         self,
         *,
         car: Car,
+        car_settings: CarSettings | None = None,
         snapshot: TelemetrySnapshot,
         charging: ChargingSnapshot | None,
         state_name: str,
@@ -150,6 +155,7 @@ class MqttPublisher:
                 await self.publish_discovery(car)
                 values = build_car_topic_values(
                     car=car,
+                    car_settings=car_settings,
                     snapshot=snapshot,
                     charging=charging,
                     state_name=state_name,

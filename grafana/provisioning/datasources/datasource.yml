@@ -6,12 +6,12 @@ datasources:
     type: postgres
     access: proxy
     isDefault: true
-    url: ${DATABASE_HOST:-database}:${DATABASE_PORT:-5432}
-    user: ${DATABASE_USER:-zeekrmate}
+    url: ${DATABASE_HOST}:${DATABASE_PORT}
+    user: ${DATABASE_USER}
     secureJsonData:
-      password: ${DATABASE_PASS:-secret}
+      password: ${DATABASE_PASS}
     jsonData:
-      database: ${DATABASE_NAME:-zeekrmate}
+      database: ${DATABASE_NAME}
       sslmode: disable
       postgresVersion: 1600
       timescaledb: false

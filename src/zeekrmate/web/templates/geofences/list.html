@@ -1,23 +1,23 @@
 {% extends "base.html" %}
-{% block title %}Geocercas — ZeekrMate{% endblock %}
+{% block title %}{{ t('geofences.list_title') }}{% endblock %}
 {% block content %}
-<div class="flex items-center justify-between mb-6">
+<div class="flex flex-wrap items-center justify-between gap-3 mb-6">
   <div>
-    <h1 class="text-2xl font-semibold text-white">Geocercas y Tarifas de Carga</h1>
-    <p class="text-sm text-slate-400">Define ubicaciones como Casa, Trabajo o Cargadores y calcula automáticamente el coste de cada sesión.</p>
+    <h1 class="text-2xl font-semibold text-white">{{ t('geofences.list_heading') }}</h1>
+    <p class="text-sm text-slate-400">{{ t('geofences.list_subtitle') }}</p>
   </div>
-  <a href="/geo-fences/new" class="px-4 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-sm font-semibold">+ Nueva Geocerca</a>
+  <a href="/geo-fences/new" class="px-4 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-sm font-semibold">{{ t('geofences.new_button') }}</a>
 </div>
 
-<div class="card overflow-hidden">
+<div class="card overflow-x-auto">
   <table class="w-full text-left text-sm">
     <thead class="bg-slate-900/80 text-xs uppercase text-slate-400">
       <tr>
-        <th class="px-4 py-3">Nombre</th>
-        <th class="px-4 py-3">Coordenadas</th>
-        <th class="px-4 py-3">Radio</th>
-        <th class="px-4 py-3">Tarifa</th>
-        <th class="px-4 py-3 text-right">Acciones</th>
+        <th class="px-4 py-3">{{ t('geofences.col_name') }}</th>
+        <th class="px-4 py-3">{{ t('geofences.col_coordinates') }}</th>
+        <th class="px-4 py-3">{{ t('geofences.col_radius') }}</th>
+        <th class="px-4 py-3">{{ t('geofences.col_tariff') }}</th>
+        <th class="px-4 py-3 text-right">{{ t('geofences.col_actions') }}</th>
       </tr>
     </thead>
     <tbody class="divide-y divide-slate-800">
@@ -31,18 +31,19 @@
             {{ gf.cost_per_unit }} {{ currency }}/{{ 'kWh' if gf.billing_type == 'per_kwh' else 'min' }}
             {% if gf.session_fee %} + {{ gf.session_fee }} {{ currency }}{% endif %}
           {% else %}
-            <span class="text-slate-500">Sin tarifa</span>
+            <span class="text-slate-500">{{ t('geofences.no_tariff') }}</span>
           {% endif %}
         </td>
         <td class="px-4 py-3 text-right space-x-2">
-          <a href="/geo-fences/{{ gf.id }}/edit" class="text-amber-300 hover:underline">Editar</a>
+          <a href="/geo-fences/{{ gf.id }}/edit" class="text-amber-300 hover:underline">{{ t('common.edit') }}</a>
           <form method="post" action="/geo-fences/{{ gf.id }}/delete" class="inline">
-            <button class="text-rose-400 hover:underline">Eliminar</button>
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+            <button class="text-rose-400 hover:underline">{{ t('common.delete') }}</button>
           </form>
         </td>
       </tr>
       {% else %}
-      <tr><td colspan="5" class="px-4 py-8 text-center text-slate-400">No hay geocercas definidas.</td></tr>
+      <tr><td colspan="5" class="px-4 py-8 text-center text-slate-400">{{ t('geofences.empty') }}</td></tr>
       {% endfor %}
     </tbody>
   </table>

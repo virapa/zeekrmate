@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block title %}{{ t('auth.login_title') }}{% endblock %}
+{% block content %}
+<div class="max-w-md mx-auto mt-8 card p-6 space-y-5">
+  <div>
+    <h1 class="text-xl font-semibold text-white">{{ t('auth.login_heading') }}</h1>
+    <p class="text-xs text-slate-400 mt-1">{{ t('auth.login_subtitle') }}</p>
+  </div>
+
+  <form method="post" action="/login" class="space-y-4 text-sm">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+    <input type="hidden" name="next_path" value="{{ next_path }}" />
+    <div>
+      <label class="block text-xs text-slate-400 mb-1">{{ t('auth.username') }}</label>
+      <input name="username" type="text" autocomplete="username" class="w-full rounded-lg bg-slate-900 border border-slate-700 px-3 py-2 text-white" required autofocus />
+    </div>
+    <div>
+      <label class="block text-xs text-slate-400 mb-1">{{ t('auth.password') }}</label>
+      <input name="password" type="password" autocomplete="current-password" class="w-full rounded-lg bg-slate-900 border border-slate-700 px-3 py-2 text-white" required />
+    </div>
+    <button type="submit" class="w-full py-2.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-semibold">{{ t('auth.login_submit') }}</button>
+  </form>
+
+  {% if env_mode %}
+  <p class="text-xs text-slate-400">{{ t('auth.env_mode_notice') }} (<code>WEB_AUTH_*</code>).</p>
+  {% endif %}
+</div>
+{% endblock %}

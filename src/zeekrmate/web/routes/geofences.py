@@ -3,40 +3,85 @@
 from __future__ import annotations
 
 from decimal import Decimal
+from urllib.parse import quote
 
-from fastapi import APIRouter, Depends, Form, Request, status
+from fastapi import APIRouter, Form, Request, Response, status
 from fastapi.responses import HTMLResponse, RedirectResponse
 from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncSession
 
 from zeekrmate.db.models import GeoFence
+from zeekrmate.i18n import DEFAULT_LANGUAGE, translate
 from zeekrmate.locations.geofence import recalculate_geofence_costs
+from zeekrmate.web.auth_security import parse_finite_decimal
 from zeekrmate.web.deps import (
+    ConfigDep,
+    DbDep,
     base_template_context,
-    ensure_global_settings,
-    get_app_config,
-    get_db,
+    get_cached_global_settings,
+    resolve_request_language,
     templates,
 )
 
 router = APIRouter()
 
 
-def _opt_decimal(val: str) -> Decimal | None:
-    cleaned = val.strip()
-    if not cleaned:
-        return None
-    return Decimal(cleaned)
+def _parse_geofence_fields(
+    name: str,
+    latitude: str,
+    longitude: str,
+    cost_per_unit: str,
+    session_fee: str,
+    *,
+    lang: str = DEFAULT_LANGUAGE,
+) -> tuple[str, Decimal, Decimal, Decimal | None, Decimal | None]:
+    cleaned_name = name.strip()
+    if not cleaned_name or len(cleaned_name) > 120:
+        raise ValueError(translate("geofences.invalid_name", lang=lang))
+    lat = parse_finite_decimal(
+        latitude,
+        field_name=translate("geofences.latitude", lang=lang),
+        allow_none=False,
+        min_value=Decimal("-90"),
+        max_value=Decimal("90"),
+        lang=lang,
+    )
+    lon = parse_finite_decimal(
+        longitude,
+        field_name=translate("geofences.longitude", lang=lang),
+        allow_none=False,
+        min_value=Decimal("-180"),
+        max_value=Decimal("180"),
+        lang=lang,
+    )
+    cpu = parse_finite_decimal(
+        cost_per_unit,
+        field_name=translate("geofences.field_cost_per_unit", lang=lang),
+        allow_none=True,
+        min_value=Decimal("0"),
+        max_value=Decimal("1000"),
+        lang=lang,
+    )
+    fee = parse_finite_decimal(
+        session_fee,
+        field_name=translate("geofences.field_session_fee", lang=lang),
+        allow_none=True,
+        min_value=Decimal("0"),
+        max_value=Decimal("10000"),
+        lang=lang,
+    )
+    if lat is None or lon is None:
+        raise ValueError(translate("geofences.lat_lon_required", lang=lang))
+    return cleaned_name, lat, lon, cpu, fee
 
 
 @router.get("/geo-fences", response_class=HTMLResponse)
 async def list_geofences(
     request: Request,
-    db: AsyncSession = Depends(get_db),
-    cfg=Depends(get_app_config),
+    db: DbDep,
+    cfg: ConfigDep,
 ) -> HTMLResponse:
     """List all configured geofences."""
-    gsettings = await ensure_global_settings(db, cfg)
+    gsettings = await get_cached_global_settings(request, db, cfg)
     geofences = (await db.execute(select(GeoFence).order_by(GeoFence.name))).scalars().all()
     return templates.TemplateResponse(
         request,
@@ -46,6 +91,7 @@ async def list_geofences(
             gsettings,
             geofences=geofences,
             message=request.query_params.get("message"),
+            error=request.query_params.get("error"),
         ),
     )
 
@@ -53,13 +99,13 @@ async def list_geofences(
 @router.get("/geo-fences/new", response_class=HTMLResponse)
 async def new_geofence_form(
     request: Request,
+    db: DbDep,
+    cfg: ConfigDep,
     lat: float = 40.416775,
     lng: float = -3.703790,
-    db: AsyncSession = Depends(get_db),
-    cfg=Depends(get_app_config),
 ) -> HTMLResponse:
     """Render new geofence form (supports Grafana ?lat=&lng= deep-links)."""
-    gsettings = await ensure_global_settings(db, cfg)
+    gsettings = await get_cached_global_settings(request, db, cfg)
     return templates.TemplateResponse(
         request,
         "geofences/form.html",
@@ -75,25 +121,37 @@ async def new_geofence_form(
 
 @router.post("/geo-fences")
 async def create_geofence(
+    request: Request,
+    db: DbDep,
+    cfg: ConfigDep,
     name: str = Form(...),
-    latitude: Decimal = Form(...),
-    longitude: Decimal = Form(...),
+    latitude: str = Form(...),
+    longitude: str = Form(...),
     radius: int = Form(50),
     billing_type: str = Form("per_kwh"),
     cost_per_unit: str = Form(""),
     session_fee: str = Form(""),
     recalculate: str | None = Form(None),
-    db: AsyncSession = Depends(get_db),
 ) -> RedirectResponse:
     """Create a geofence and optionally recalculate matching past charges."""
+    gsettings = await get_cached_global_settings(request, db, cfg)
+    lang = resolve_request_language(request, gsettings)
+    try:
+        cleaned_name, lat, lon, cpu, fee = _parse_geofence_fields(
+            name, latitude, longitude, cost_per_unit, session_fee, lang=lang
+        )
+    except ValueError as exc:
+        err = quote(str(exc))
+        return RedirectResponse(f"/geo-fences?error={err}", status_code=status.HTTP_303_SEE_OTHER)
+
     gf = GeoFence(
-        name=name.strip(),
-        latitude=latitude,
-        longitude=longitude,
+        name=cleaned_name,
+        latitude=lat,
+        longitude=lon,
         radius=max(10, min(5000, radius)),
         billing_type=billing_type if billing_type in {"per_kwh", "per_minute"} else "per_kwh",
-        cost_per_unit=_opt_decimal(cost_per_unit),
-        session_fee=_opt_decimal(session_fee),
+        cost_per_unit=cpu,
+        session_fee=fee,
     )
     db.add(gf)
     await db.flush()
@@ -103,24 +161,27 @@ async def create_geofence(
         updated = await recalculate_geofence_costs(db, gf)
     await db.commit()
 
-    msg = f"Geocerca '{gf.name}' creada"
     if updated:
-        msg += f" ({updated} cargas recalculadas)"
-    return RedirectResponse(f"/geo-fences?message={msg}", status_code=status.HTTP_303_SEE_OTHER)
+        msg = translate("geofences.created_recalculated", lang=lang, name=gf.name, count=updated)
+    else:
+        msg = translate("geofences.created", lang=lang, name=gf.name)
+    return RedirectResponse(
+        f"/geo-fences?message={quote(msg)}", status_code=status.HTTP_303_SEE_OTHER
+    )
 
 
 @router.get("/geo-fences/{geofence_id}/edit", response_class=HTMLResponse)
 async def edit_geofence_form(
     geofence_id: int,
     request: Request,
-    db: AsyncSession = Depends(get_db),
-    cfg=Depends(get_app_config),
-) -> HTMLResponse:
+    db: DbDep,
+    cfg: ConfigDep,
+) -> Response:
     """Render edit form for an existing geofence."""
     gf = await db.get(GeoFence, geofence_id)
     if gf is None:
         return RedirectResponse("/geo-fences", status_code=status.HTTP_303_SEE_OTHER)
-    gsettings = await ensure_global_settings(db, cfg)
+    gsettings = await get_cached_global_settings(request, db, cfg)
     return templates.TemplateResponse(
         request,
         "geofences/form.html",
@@ -137,44 +198,59 @@ async def edit_geofence_form(
 @router.post("/geo-fences/{geofence_id}")
 async def update_geofence(
     geofence_id: int,
+    request: Request,
+    db: DbDep,
+    cfg: ConfigDep,
     name: str = Form(...),
-    latitude: Decimal = Form(...),
-    longitude: Decimal = Form(...),
+    latitude: str = Form(...),
+    longitude: str = Form(...),
     radius: int = Form(50),
     billing_type: str = Form("per_kwh"),
     cost_per_unit: str = Form(""),
     session_fee: str = Form(""),
     recalculate: str | None = Form(None),
-    db: AsyncSession = Depends(get_db),
 ) -> RedirectResponse:
     """Update geofence parameters and optionally recalculate past charge costs."""
     gf = await db.get(GeoFence, geofence_id)
     if gf is None:
         return RedirectResponse("/geo-fences", status_code=status.HTTP_303_SEE_OTHER)
 
-    gf.name = name.strip()
-    gf.latitude = latitude
-    gf.longitude = longitude
+    gsettings = await get_cached_global_settings(request, db, cfg)
+    lang = resolve_request_language(request, gsettings)
+    try:
+        cleaned_name, lat, lon, cpu, fee = _parse_geofence_fields(
+            name, latitude, longitude, cost_per_unit, session_fee, lang=lang
+        )
+    except ValueError as exc:
+        err = quote(str(exc))
+        return RedirectResponse(f"/geo-fences?error={err}", status_code=status.HTTP_303_SEE_OTHER)
+
+    gf.name = cleaned_name
+    gf.latitude = lat
+    gf.longitude = lon
     gf.radius = max(10, min(5000, radius))
     gf.billing_type = billing_type if billing_type in {"per_kwh", "per_minute"} else "per_kwh"
-    gf.cost_per_unit = _opt_decimal(cost_per_unit)
-    gf.session_fee = _opt_decimal(session_fee)
+    gf.cost_per_unit = cpu
+    gf.session_fee = fee
 
     updated = 0
     if recalculate:
         updated = await recalculate_geofence_costs(db, gf)
     await db.commit()
 
-    msg = f"Geocerca '{gf.name}' actualizada"
     if updated:
-        msg += f" ({updated} cargas recalculadas)"
-    return RedirectResponse(f"/geo-fences?message={msg}", status_code=status.HTTP_303_SEE_OTHER)
+        msg = translate("geofences.updated_recalculated", lang=lang, name=gf.name, count=updated)
+    else:
+        msg = translate("geofences.updated", lang=lang, name=gf.name)
+    return RedirectResponse(
+        f"/geo-fences?message={quote(msg)}", status_code=status.HTTP_303_SEE_OTHER
+    )
 
 
 @router.post("/geo-fences/{geofence_id}/delete")
 async def delete_geofence(
     geofence_id: int,
-    db: AsyncSession = Depends(get_db),
+    db: DbDep,
 ) -> RedirectResponse:
     """Delete a geofence."""
     gf = await db.get(GeoFence, geofence_id)

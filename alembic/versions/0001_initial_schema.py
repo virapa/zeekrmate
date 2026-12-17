@@ -190,6 +190,7 @@ def upgrade() -> None:
         ["car_id", "zeekr_trip_id"],
         unique=True,
         postgresql_where=sa.text("zeekr_trip_id IS NOT NULL"),
+        sqlite_where=sa.text("zeekr_trip_id IS NOT NULL"),
     )
 
     op.create_table(
@@ -231,17 +232,40 @@ def upgrade() -> None:
     op.create_index("ix_positions_car_date", "positions", ["car_id", "date"])
     op.create_index("ix_positions_drive_date", "positions", ["drive_id", "date"])
 
-    op.create_foreign_key(
-        "fk_drives_start_pos",
-        "drives",
-        "positions",
-        ["start_position_id"],
-        ["id"],
-        ondelete="SET NULL",
-    )
-    op.create_foreign_key(
-        "fk_drives_end_pos", "drives", "positions", ["end_position_id"], ["id"], ondelete="SET NULL"
-    )
+    bind = op.get_bind()
+    if bind.dialect.name == "sqlite":
+        with op.batch_alter_table("drives") as batch_op:
+            batch_op.create_foreign_key(
+                "fk_drives_start_pos",
+                "positions",
+                ["start_position_id"],
+                ["id"],
+                ondelete="SET NULL",
+            )
+            batch_op.create_foreign_key(
+                "fk_drives_end_pos",
+                "positions",
+                ["end_position_id"],
+                ["id"],
+                ondelete="SET NULL",
+            )
+    else:
+        op.create_foreign_key(
+            "fk_drives_start_pos",
+            "drives",
+            "positions",
+            ["start_position_id"],
+            ["id"],
+            ondelete="SET NULL",
+        )
+        op.create_foreign_key(
+            "fk_drives_end_pos",
+            "drives",
+            "positions",
+            ["end_position_id"],
+            ["id"],
+            ondelete="SET NULL",
+        )
 
     op.create_table(
         "charging_processes",
@@ -320,10 +344,10 @@ def upgrade() -> None:
         ["car_id"],
         unique=True,
         postgresql_where=sa.text("end_date IS NULL"),
+        sqlite_where=sa.text("end_date IS NULL"),
     )
     op.create_index("ix_states_car_start", "states", ["car_id", "start_date"])
 
-    bind = op.get_bind()
     if bind.dialect.name == "postgresql":
         op.execute(
             """
@@ -367,8 +391,13 @@ def downgrade() -> None:
     op.drop_table("states")
     op.drop_table("charges")
     op.drop_table("charging_processes")
-    op.drop_constraint("fk_drives_end_pos", "drives", type_="foreignkey")
-    op.drop_constraint("fk_drives_start_pos", "drives", type_="foreignkey")
+    if bind.dialect.name == "sqlite":
+        with op.batch_alter_table("drives") as batch_op:
+            batch_op.drop_constraint("fk_drives_end_pos", type_="foreignkey")
+            batch_op.drop_constraint("fk_drives_start_pos", type_="foreignkey")
+    else:
+        op.drop_constraint("fk_drives_end_pos", "drives", type_="foreignkey")
+        op.drop_constraint("fk_drives_start_pos", "drives", type_="foreignkey")
     op.drop_table("positions")
     op.drop_table("drives")
     op.drop_table("geofences")

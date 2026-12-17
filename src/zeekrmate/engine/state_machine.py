@@ -7,7 +7,7 @@ from datetime import UTC, datetime
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
 
-from sqlalchemy import func, select
+from sqlalchemy import case, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from zeekrmate.db.models import (
@@ -19,6 +19,7 @@ from zeekrmate.db.models import (
     GeoFence,
     Position,
     State,
+    as_utc,
 )
 from zeekrmate.locations.geocoder import NominatimGeocoder
 from zeekrmate.locations.geofence import (
@@ -29,43 +30,52 @@ from zeekrmate.locations.geofence import (
 from zeekrmate.zeekr.types import ChargingSnapshot, TelemetrySnapshot
 
 
-def _as_utc(dt: datetime) -> datetime:
-    """Normalize naive datetimes (e.g. SQLite) to UTC."""
-    return dt.replace(tzinfo=UTC) if dt.tzinfo is None else dt.astimezone(UTC)
-
-
 def _dec(val: float | None, places: str = "0.01") -> Decimal | None:
     if val is None:
         return None
     return Decimal(str(val)).quantize(Decimal(places), rounding=ROUND_HALF_UP)
 
 
-def compute_ideal_range_km(snapshot: TelemetrySnapshot) -> Decimal | None:
-    """Compute ideal normalized range from projected 100% range if available."""
+_as_utc = as_utc
+
+
+def compute_ideal_range_km(
+    snapshot: TelemetrySnapshot,
+    car: Car | None = None,
+    car_settings: CarSettings | None = None,
+) -> Decimal | None:
+    """Compute ideal WLTP range from car efficiency/capacity, with projection fallback."""
+    if (
+        car is not None
+        and car_settings is not None
+        and car.efficiency is not None
+        and car.efficiency > 0
+        and car_settings.usable_kwh_new is not None
+        and car_settings.usable_kwh_new > 0
+        and snapshot.battery_level is not None
+    ):
+        full_ideal_km = float(car_settings.usable_kwh_new) / float(car.efficiency)
+        return _dec((full_ideal_km * snapshot.battery_level) / 100.0, "0.01")
     if snapshot.projected_100_range_km is not None and snapshot.battery_level is not None:
         ideal = (snapshot.projected_100_range_km * snapshot.battery_level) / 100.0
         return _dec(ideal, "0.01")
     return _dec(snapshot.range_km, "0.01")
 
 
+MAX_PLAUSIBLE_SPEED_KMH = 260
+
+
 def derive_speed_kmh(
     prev: TelemetrySnapshot | None,
     curr: TelemetrySnapshot,
 ) -> int | None:
-    """Estimate instantaneous speed in km/h from odometer or GPS deltas."""
+    """Estimate instantaneous speed in km/h from GPS deltas (preferred) or odometer."""
     if prev is None:
         return 0 if curr.engine_status != "engine-running" else None
     dt_s = (curr.timestamp - prev.timestamp).total_seconds()
     if dt_s <= 0:
         return None
-    if (
-        curr.odometer_km is not None
-        and prev.odometer_km is not None
-        and curr.odometer_km >= prev.odometer_km
-    ):
-        delta_km = curr.odometer_km - prev.odometer_km
-        if delta_km > 0:
-            return int(round((delta_km / dt_s) * 3600.0))
+    # Prefer GPS coordinates (meter precision) over integer-rounded odometer
     if (
         curr.latitude is not None
         and curr.longitude is not None
@@ -74,8 +84,26 @@ def derive_speed_kmh(
     ):
         dist_m = haversine_meters(prev.latitude, prev.longitude, curr.latitude, curr.longitude)
         if dist_m > 5.0:
-            return int(round(((dist_m / 1000.0) / dt_s) * 3600.0))
+            speed = round(((dist_m / 1000.0) / dt_s) * 3600.0)
+            return speed if speed <= MAX_PLAUSIBLE_SPEED_KMH else None
+    if (
+        curr.odometer_km is not None
+        and prev.odometer_km is not None
+        and curr.odometer_km >= prev.odometer_km
+    ):
+        delta_km = curr.odometer_km - prev.odometer_km
+        if delta_km > 0:
+            speed = round((delta_km / dt_s) * 3600.0)
+            return speed if speed <= MAX_PLAUSIBLE_SPEED_KMH else None
     return 0
+
+
+def _motion_signature(
+    snapshot: TelemetrySnapshot,
+) -> tuple[float | None, float | None, float | None]:
+    lat = round(snapshot.latitude, 6) if snapshot.latitude is not None else None
+    lon = round(snapshot.longitude, 6) if snapshot.longitude is not None else None
+    return (lat, lon, snapshot.odometer_km)
 
 
 @dataclass
@@ -85,6 +113,7 @@ class TrackerRuntime:
     current_state: str | None = None
     state_since: datetime | None = None
     last_snapshot: TelemetrySnapshot | None = None
+    last_motion_snapshot: TelemetrySnapshot | None = None
     last_charging_snapshot: ChargingSnapshot | None = None
     last_geofence_name: str | None = None
     idle_since: datetime | None = None
@@ -96,6 +125,7 @@ class TrackerRuntime:
     last_charge_power_kw: float | None = None
     last_charge_ts: datetime | None = None
     pending_reconciliation: bool = False
+    rehydrated: bool = False
     extra: dict[str, Any] = field(default_factory=dict)
 
 
@@ -204,7 +234,65 @@ class VehicleStateTracker:
         geofence = await find_matching_geofence(session, snapshot.latitude, snapshot.longitude)
         rt.last_geofence_name = geofence.name if geofence else None
 
-        speed = derive_speed_kmh(rt.last_snapshot, snapshot)
+        if rt.last_motion_snapshot is None:
+            speed = derive_speed_kmh(rt.last_snapshot, snapshot)
+            rt.last_motion_snapshot = snapshot
+        elif _motion_signature(snapshot) != _motion_signature(rt.last_motion_snapshot):
+            speed = derive_speed_kmh(rt.last_motion_snapshot, snapshot)
+            rt.last_motion_snapshot = snapshot
+        else:
+            # Cloud returned a cached position/odometer sample; keep last_motion_snapshot
+            # so the next real update divides distance by the true elapsed interval.
+            cached_age_s = (snapshot.timestamp - rt.last_motion_snapshot.timestamp).total_seconds()
+            speed = None if (new_state == "driving" and cached_age_s < 90) else 0
+
+        # Rehydrate open Drive / ChargingProcess once across worker restarts or reloads
+        if not rt.rehydrated:
+            if rt.active_charging_id is None:
+                open_cp = (
+                    await session.execute(
+                        select(ChargingProcess)
+                        .where(
+                            ChargingProcess.car_id == car.id,
+                            ChargingProcess.end_date.is_(None),
+                        )
+                        .order_by(ChargingProcess.start_date.desc())
+                        .limit(1)
+                    )
+                ).scalar_one_or_none()
+                if open_cp is not None:
+                    rt.active_charging_id = open_cp.id
+                    rt.charge_energy_kwh = float(open_cp.charge_energy_added or 0.0)
+                    last_chg = (
+                        await session.execute(
+                            select(Charge)
+                            .where(Charge.charging_process_id == open_cp.id)
+                            .order_by(Charge.date.desc())
+                            .limit(1)
+                        )
+                    ).scalar_one_or_none()
+                    if last_chg is not None:
+                        rt.last_charge_ts = _as_utc(last_chg.date)
+                        rt.last_charge_power_kw = (
+                            float(last_chg.charger_power)
+                            if last_chg.charger_power is not None
+                            else None
+                        )
+
+            if rt.active_drive_id is None:
+                open_drive = (
+                    await session.execute(
+                        select(Drive)
+                        .where(Drive.car_id == car.id, Drive.end_date.is_(None))
+                        .order_by(Drive.start_date.desc())
+                        .limit(1)
+                    )
+                ).scalar_one_or_none()
+                if open_drive is not None:
+                    rt.active_drive_id = open_drive.id
+                    rt.last_moving_at = _as_utc(open_drive.start_date)
+
+            rt.rehydrated = True
 
         # Close active charging if we are no longer charging
         if rt.active_charging_id is not None and new_state != "charging":
@@ -212,13 +300,15 @@ class VehicleStateTracker:
 
         # Close active drive if we left driving state (after hysteresis elapsed)
         if rt.active_drive_id is not None and new_state != "driving":
-            await self._close_drive(session, car.id, snapshot, geofence)
+            await self._close_drive(session, car, snapshot, geofence, car_settings)
+            rt.last_motion_snapshot = snapshot
 
         position: Position | None = None
         if snapshot.latitude is not None and snapshot.longitude is not None:
             position = await self._create_position(
                 session,
-                car.id,
+                car,
+                car_settings,
                 snapshot,
                 speed=speed,
                 drive_id=rt.active_drive_id if new_state == "driving" else None,
@@ -227,7 +317,7 @@ class VehicleStateTracker:
         if new_state == "driving":
             rt.last_moving_at = snapshot.timestamp
             if rt.active_drive_id is None:
-                await self._open_drive(session, car, snapshot, position, geofence)
+                await self._open_drive(session, car, car_settings, snapshot, position, geofence)
                 if position is not None:
                     position.drive_id = rt.active_drive_id
 
@@ -280,21 +370,22 @@ class VehicleStateTracker:
     async def _create_position(
         self,
         session: AsyncSession,
-        car_id: int,
+        car: Car,
+        car_settings: CarSettings,
         snapshot: TelemetrySnapshot,
         *,
         speed: int | None,
         drive_id: int | None,
     ) -> Position:
         pos = Position(
-            car_id=car_id,
+            car_id=car.id,
             drive_id=drive_id,
             date=snapshot.timestamp,
             latitude=_dec(snapshot.latitude, "0.000001") or Decimal("0"),
             longitude=_dec(snapshot.longitude, "0.000001") or Decimal("0"),
             speed=speed,
             odometer=snapshot.odometer_km,
-            ideal_battery_range_km=compute_ideal_range_km(snapshot),
+            ideal_battery_range_km=compute_ideal_range_km(snapshot, car, car_settings),
             rated_battery_range_km=_dec(snapshot.range_km, "0.01"),
             projected_100_range_km=_dec(snapshot.projected_100_range_km, "0.01"),
             battery_level=snapshot.battery_level,
@@ -322,6 +413,7 @@ class VehicleStateTracker:
         self,
         session: AsyncSession,
         car: Car,
+        car_settings: CarSettings,
         snapshot: TelemetrySnapshot,
         position: Position | None,
         geofence: Any,
@@ -332,7 +424,7 @@ class VehicleStateTracker:
             if self.geocoder is not None
             else None
         )
-        ideal_km = compute_ideal_range_km(snapshot)
+        ideal_km = compute_ideal_range_km(snapshot, car, car_settings)
         rated_km = _dec(snapshot.range_km, "0.01")
         drive = Drive(
             car_id=car.id,
@@ -353,11 +445,12 @@ class VehicleStateTracker:
     async def _close_drive(
         self,
         session: AsyncSession,
-        car_id: int,
+        car: Car,
         snapshot: TelemetrySnapshot,
         geofence: Any,
+        car_settings: CarSettings | None = None,
     ) -> None:
-        rt = self.get_runtime(car_id)
+        rt = self.get_runtime(car.id)
         if rt.active_drive_id is None:
             return
         drive = await session.get(Drive, rt.active_drive_id)
@@ -365,18 +458,22 @@ class VehicleStateTracker:
             rt.active_drive_id = None
             return
 
-        positions = (
-            (
-                await session.execute(
-                    select(Position)
-                    .where(Position.drive_id == drive.id)
-                    .order_by(Position.date.asc())
-                )
+        start_pos = (
+            await session.execute(
+                select(Position)
+                .where(Position.drive_id == drive.id)
+                .order_by(Position.date.asc(), Position.id.asc())
+                .limit(1)
             )
-            .scalars()
-            .all()
-        )
-        last_pos = positions[-1] if positions else None
+        ).scalar_one_or_none()
+        last_pos = (
+            await session.execute(
+                select(Position)
+                .where(Position.drive_id == drive.id)
+                .order_by(Position.date.desc(), Position.id.desc())
+                .limit(1)
+            )
+        ).scalar_one_or_none()
         end_ts = _as_utc(last_pos.date) if last_pos is not None else _as_utc(snapshot.timestamp)
         end_lat = float(last_pos.latitude) if last_pos else snapshot.latitude
         end_lon = float(last_pos.longitude) if last_pos else snapshot.longitude
@@ -390,28 +487,73 @@ class VehicleStateTracker:
         drive.end_position_id = last_pos.id if last_pos else None
         drive.end_address_id = addr.id if addr else None
         drive.end_geofence_id = geofence.id if geofence else None
-        drive.end_km = last_pos.odometer if last_pos and last_pos.odometer else snapshot.odometer_km
+        drive.end_km = (
+            last_pos.odometer
+            if last_pos is not None and last_pos.odometer is not None
+            else snapshot.odometer_km
+        )
         drive.end_ideal_range_km = (
-            last_pos.ideal_battery_range_km if last_pos else compute_ideal_range_km(snapshot)
+            last_pos.ideal_battery_range_km
+            if last_pos
+            else compute_ideal_range_km(snapshot, car, car_settings)
         )
         drive.end_rated_range_km = (
             last_pos.rated_battery_range_km if last_pos else _dec(snapshot.range_km, "0.01")
         )
         if drive.start_km is not None and drive.end_km is not None:
             drive.distance = round(max(0.0, drive.end_km - drive.start_km), 3)
-        drive.duration_min = max(
-            0, int(round((end_ts - _as_utc(drive.start_date)).total_seconds() / 60.0))
-        )
+        duration_s = max(0.0, (end_ts - _as_utc(drive.start_date)).total_seconds())
+        drive.duration_min = max(0, round(duration_s / 60.0))
 
-        speeds = [p.speed for p in positions if p.speed is not None]
-        if speeds:
-            drive.speed_max = max(speeds)
-        inside_temps = [float(p.inside_temp) for p in positions if p.inside_temp is not None]
-        if inside_temps:
-            drive.inside_temp_avg = _dec(sum(inside_temps) / len(inside_temps), "0.01")
-        outside_temps = [float(p.outside_temp) for p in positions if p.outside_temp is not None]
-        if outside_temps:
-            drive.outside_temp_avg = _dec(sum(outside_temps) / len(outside_temps), "0.01")
+        if drive.distance is not None and drive.distance > 0 and duration_s > 0:
+            drive.avg_speed_kmh = round((drive.distance / duration_s) * 3600.0, 1)
+
+        if (
+            drive.consumption_kwh_per_100km is None
+            and drive.distance is not None
+            and drive.distance >= 0.5
+        ):
+            start_soc = start_pos.battery_level if start_pos else None
+            end_soc = last_pos.battery_level if last_pos else snapshot.battery_level
+            usable_kwh = (
+                float(car_settings.usable_kwh_new)
+                if car_settings is not None and car_settings.usable_kwh_new is not None
+                else None
+            )
+            if (
+                usable_kwh is not None
+                and usable_kwh > 0
+                and start_soc is not None
+                and end_soc is not None
+                and start_soc > end_soc
+            ):
+                used_kwh = ((start_soc - end_soc) / 100.0) * usable_kwh
+                drive.consumption_kwh_per_100km = round((used_kwh / drive.distance) * 100.0, 2)
+
+        valid_speed = case(
+            (
+                Position.speed.is_not(None)
+                & (Position.speed >= 0)
+                & (Position.speed <= MAX_PLAUSIBLE_SPEED_KMH),
+                Position.speed,
+            ),
+            else_=None,
+        )
+        max_speed, avg_in_temp, avg_out_temp = (
+            await session.execute(
+                select(
+                    func.max(valid_speed),
+                    func.avg(Position.inside_temp),
+                    func.avg(Position.outside_temp),
+                ).where(Position.drive_id == drive.id)
+            )
+        ).one()
+        if max_speed is not None:
+            drive.speed_max = int(max_speed)
+        if avg_in_temp is not None:
+            drive.inside_temp_avg = _dec(float(avg_in_temp), "0.01")
+        if avg_out_temp is not None:
+            drive.outside_temp_avg = _dec(float(avg_out_temp), "0.01")
 
         rt.active_drive_id = None
         rt.last_moving_at = None
@@ -442,7 +584,7 @@ class VehicleStateTracker:
                 start_date=snapshot.timestamp,
                 start_battery_level=snapshot.battery_level,
                 end_battery_level=snapshot.battery_level,
-                start_ideal_range_km=compute_ideal_range_km(snapshot),
+                start_ideal_range_km=compute_ideal_range_km(snapshot, car, car_settings),
                 start_rated_range_km=_dec(snapshot.range_km, "0.01"),
                 charge_energy_added=Decimal("0.000"),
             )
@@ -480,7 +622,7 @@ class VehicleStateTracker:
             charger_power=curr_power,
             charger_voltage=charging.charge_voltage_v if charging else None,
             fast_charger_present=charging.is_dc_fast if charging else None,
-            ideal_battery_range_km=compute_ideal_range_km(snapshot),
+            ideal_battery_range_km=compute_ideal_range_km(snapshot, car, car_settings),
             rated_battery_range_km=_dec(snapshot.range_km, "0.01"),
             outside_temp=_dec(snapshot.outside_temp_c, "0.01"),
             raw_charger_state=snapshot.charger_state,
@@ -488,14 +630,12 @@ class VehicleStateTracker:
         session.add(charge_sample)
 
         cp.end_battery_level = snapshot.battery_level
-        cp.end_ideal_range_km = compute_ideal_range_km(snapshot)
+        cp.end_ideal_range_km = compute_ideal_range_km(snapshot, car, car_settings)
         cp.end_rated_range_km = _dec(snapshot.range_km, "0.01")
         cp.charge_energy_added = _dec(rt.charge_energy_kwh, "0.001")
         cp.duration_min = max(
             0,
-            int(
-                round((_as_utc(snapshot.timestamp) - _as_utc(cp.start_date)).total_seconds() / 60.0)
-            ),
+            round((_as_utc(snapshot.timestamp) - _as_utc(cp.start_date)).total_seconds() / 60.0),
         )
 
     async def _close_charging(
@@ -513,15 +653,12 @@ class VehicleStateTracker:
         if cp is not None:
             cp.end_date = snapshot.timestamp
             cp.end_battery_level = snapshot.battery_level
-            cp.end_ideal_range_km = compute_ideal_range_km(snapshot)
+            cp.end_ideal_range_km = compute_ideal_range_km(snapshot, car, car_settings)
             cp.end_rated_range_km = _dec(snapshot.range_km, "0.01")
             cp.duration_min = max(
                 0,
-                int(
-                    round(
-                        (_as_utc(snapshot.timestamp) - _as_utc(cp.start_date)).total_seconds()
-                        / 60.0
-                    )
+                round(
+                    (_as_utc(snapshot.timestamp) - _as_utc(cp.start_date)).total_seconds() / 60.0
                 ),
             )
 

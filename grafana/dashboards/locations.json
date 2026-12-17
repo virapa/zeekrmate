@@ -109,7 +109,18 @@
         "defaults": {},
         "overrides": []
       },
-      "options": {}
+      "options": {
+        "basemap": {
+          "type": "osm-standard",
+          "name": "OpenStreetMap"
+        },
+        "view": {
+          "allLayers": true,
+          "id": "fit",
+          "padding": 10,
+          "zoom": 15
+        }
+      }
     },
     {
       "id": 2,

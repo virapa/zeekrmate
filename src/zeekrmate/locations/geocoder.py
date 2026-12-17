@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import time
+from collections.abc import Callable
 from decimal import Decimal
 from typing import Any
 
@@ -29,13 +30,42 @@ class NominatimGeocoder:
         cache_radius_m: float = 30.0,
         min_interval_s: float = 1.05,
         client: httpx.AsyncClient | None = None,
+        accept_language: str | None = None,
+        language_provider: Callable[[], str | None] | None = None,
     ) -> None:
         self.base_url = base_url.rstrip("/")
         self.cache_radius_m = cache_radius_m
         self.min_interval_s = min_interval_s
         self._external_client = client
+        self._owned_client: httpx.AsyncClient | None = None
+        self.accept_language = accept_language
+        self.language_provider = language_provider
         self._lock = asyncio.Lock()
         self._last_request_monotonic = 0.0
+
+    def _resolve_accept_language(self, accept_language: str | None = None) -> str | None:
+        candidate = accept_language
+        if not candidate and self.language_provider is not None:
+            candidate = self.language_provider()
+        if not candidate:
+            candidate = self.accept_language
+        if isinstance(candidate, str):
+            cleaned = candidate.strip()
+            return cleaned or None
+        return None
+
+    def _get_client(self) -> httpx.AsyncClient:
+        if self._external_client is not None:
+            return self._external_client
+        if self._owned_client is None or self._owned_client.is_closed:
+            self._owned_client = httpx.AsyncClient(timeout=10.0)
+        return self._owned_client
+
+    async def aclose(self) -> None:
+        """Close the internally managed httpx.AsyncClient if one was created."""
+        if self._owned_client is not None and not self._owned_client.is_closed:
+            await self._owned_client.aclose()
+        self._owned_client = None
 
     async def _find_cached(self, session: AsyncSession, lat: float, lon: float) -> Address | None:
         lat_delta = 0.001
@@ -58,6 +88,7 @@ class NominatimGeocoder:
         session: AsyncSession,
         lat: float | None,
         lon: float | None,
+        accept_language: str | None = None,
     ) -> Address | None:
         """Resolve an Address for (lat, lon) using cache first, then Nominatim."""
         if lat is None or lon is None:
@@ -67,7 +98,7 @@ class NominatimGeocoder:
         if cached is not None:
             return cached
 
-        payload = await self._query_nominatim(lat, lon)
+        payload = await self._query_nominatim(lat, lon, accept_language=accept_language)
         if not payload:
             return None
 
@@ -111,24 +142,27 @@ class NominatimGeocoder:
         await session.flush()
         return address
 
-    async def _query_nominatim(self, lat: float, lon: float) -> dict[str, Any] | None:
+    async def _query_nominatim(
+        self,
+        lat: float,
+        lon: float,
+        accept_language: str | None = None,
+    ) -> dict[str, Any] | None:
         async with self._lock:
             elapsed = time.monotonic() - self._last_request_monotonic
             if elapsed < self.min_interval_s:
                 await asyncio.sleep(self.min_interval_s - elapsed)
 
             headers = {"User-Agent": f"ZeekrMate/{__version__} (self-hosted EV logger)"}
+            resolved_lang = self._resolve_accept_language(accept_language)
+            if resolved_lang is not None:
+                headers["Accept-Language"] = resolved_lang
             params = {"format": "jsonv2", "lat": f"{lat:.6f}", "lon": f"{lon:.6f}"}
             url = f"{self.base_url}/reverse"
 
             try:
-                if self._external_client is not None:
-                    resp = await self._external_client.get(
-                        url, params=params, headers=headers, timeout=10.0
-                    )
-                else:
-                    async with httpx.AsyncClient(timeout=10.0) as client:
-                        resp = await client.get(url, params=params, headers=headers)
+                client = self._get_client()
+                resp = await client.get(url, params=params, headers=headers, timeout=10.0)
                 self._last_request_monotonic = time.monotonic()
                 if resp.status_code != 200:
                     logger.warning("nominatim_non_200", status=resp.status_code)

@@ -14,9 +14,34 @@ def test_detect_zeekr_7x_long_range():
 
 
 def test_detect_zeekr_7x_standard_lfp():
-    preset = detect_preset_from_vehicle_data({"modelName": "Zeekr 7X Standard Core"})
+    preset = detect_preset_from_vehicle_data({"modelName": "Zeekr 7X Core RWD"})
     assert preset.key == "zeekr_7x_std"
+    assert preset.trim_badging == "Core RWD"
     assert preset.lfp_battery is True
+
+    awd = detect_preset_from_vehicle_data({"modelName": "Zeekr 7X Privilege AWD"})
+    assert awd.key == "zeekr_7x_awd"
+    assert awd.trim_badging == "Privilege AWD"
+
+
+def test_detect_zeekr_7gt_variants():
+    lr = detect_preset_from_vehicle_data({"modelName": "Zeekr 7GT Long Range"})
+    assert lr.key == "zeekr_7gt_lr"
+    assert lr.model == "7GT"
+    assert lr.usable_kwh_new == Decimal("97.00")
+    assert lr.max_dc_charge_kw == 480
+    assert lr.lfp_battery is False
+
+    awd = detect_preset_from_vehicle_data({"modelName": "Zeekr 7GT Privilege AWD"})
+    assert awd.key == "zeekr_7gt_awd"
+    assert awd.usable_kwh_new == Decimal("97.00")
+    assert awd.max_dc_charge_kw == 480
+
+    std = detect_preset_from_vehicle_data({"modelName": "Zeekr 7GT Core RWD 75"})
+    assert std.key == "zeekr_7gt_std"
+    assert std.usable_kwh_new == Decimal("73.00")
+    assert std.lfp_battery is True
+    assert std.max_dc_charge_kw == 480
 
 
 def test_detect_zeekr_x():

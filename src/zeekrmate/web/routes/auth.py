@@ -2,94 +2,68 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 from pathlib import Path
 from typing import Any
+from urllib.parse import quote
 
-from fastapi import APIRouter, Depends, Form, Request, UploadFile, status
+from fastapi import APIRouter, Form, Request, UploadFile, status
 from fastapi.responses import HTMLResponse, RedirectResponse
 from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncSession
 
 from zeekrmate.config import AppConfig
 from zeekrmate.db.models import ZeekrAccount
+from zeekrmate.i18n import translate
+from zeekrmate.web.auth_security import redact_sensitive_text
 from zeekrmate.web.deps import (
+    CipherDep,
+    ConfigDep,
+    DbDep,
+    OrchestratorDep,
     base_template_context,
-    ensure_global_settings,
-    get_app_config,
-    get_cipher,
-    get_db,
-    get_orchestrator,
+    get_cached_global_settings,
+    resolve_request_language,
     templates,
 )
 from zeekrmate.zeekr.types import ApkSecrets
 
 router = APIRouter()
+_MAX_SECRETS_BYTES = 65_536
 
-ZEEKR_COUNTRY_GROUPS: list[tuple[str, list[tuple[str, str]]]] = [
+_COUNTRY_CODES_BY_GROUP: list[tuple[str, list[str]]] = [
     (
-        "Europa (EU)",
-        [
-            ("ES", "España (ES)"),
-            ("SE", "Suecia (SE)"),
-            ("NL", "Países Bajos (NL)"),
-            ("NO", "Noruega (NO)"),
-            ("DE", "Alemania (DE)"),
-            ("DK", "Dinamarca (DK)"),
-            ("CH", "Suiza (CH)"),
-            ("BE", "Bélgica (BE)"),
-            ("FR", "Francia (FR)"),
-            ("IT", "Italia (IT)"),
-            ("PT", "Portugal (PT)"),
-            ("AT", "Austria (AT)"),
-            ("GR", "Grecia (GR)"),
-            ("PL", "Polonia (PL)"),
-            ("GB", "Reino Unido (GB)"),
-        ],
+        "group_eu",
+        ["ES", "SE", "NL", "NO", "DE", "DK", "CH", "BE", "FR", "IT", "PT", "AT", "GR", "PL", "GB"],
     ),
     (
-        "Asia-Pacífico / Oceanía (SEA)",
-        [
-            ("AU", "Australia (AU)"),
-            ("NZ", "Nueva Zelanda (NZ)"),
-            ("TH", "Tailandia (TH)"),
-            ("SG", "Singapur (SG)"),
-            ("MY", "Malasia (MY)"),
-            ("PH", "Filipinas (PH)"),
-            ("ID", "Indonesia (ID)"),
-            ("HK", "Hong Kong (HK)"),
-            ("KZ", "Kazajistán (KZ)"),
-        ],
+        "group_sea",
+        ["AU", "NZ", "TH", "SG", "MY", "PH", "ID", "HK", "KZ"],
     ),
     (
-        "Oriente Medio (UAE)",
-        [
-            ("AE", "Emiratos Árabes Unidos (AE)"),
-            ("SA", "Arabia Saudí (SA)"),
-            ("QA", "Catar (QA)"),
-            ("KW", "Kuwait (KW)"),
-            ("BH", "Baréin (BH)"),
-            ("IL", "Israel (IL)"),
-        ],
+        "group_uae",
+        ["AE", "SA", "QA", "KW", "BH", "IL"],
     ),
     (
-        "Latinoamérica (LA)",
-        [
-            ("MX", "México (MX)"),
-            ("BR", "Brasil (BR)"),
-            ("CO", "Colombia (CO)"),
-            ("CR", "Costa Rica (CR)"),
-            ("UY", "Uruguay (UY)"),
-            ("CL", "Chile (CL)"),
-        ],
+        "group_la",
+        ["MX", "BR", "CO", "CR", "UY", "CL"],
     ),
 ]
 
 
-def _load_env_secrets_if_configured(config: AppConfig) -> dict[str, Any] | None:
-    if not config.zeekr_secrets_file:
-        return None
-    path = Path(config.zeekr_secrets_file)
+def get_country_groups(lang: str) -> list[tuple[str, list[tuple[str, str]]]]:
+    """Return localized Zeekr region groups and country labels for the active language."""
+    return [
+        (
+            translate(f"countries.{group_key}", lang=lang),
+            [(code, translate(f"countries.{code}", lang=lang)) for code in codes],
+        )
+        for group_key, codes in _COUNTRY_CODES_BY_GROUP
+    ]
+
+
+def _read_secrets_file_sync(file_path: str) -> dict[str, Any] | None:
+    path = Path(file_path)
     if not path.is_file():
         return None
     try:
@@ -99,16 +73,23 @@ def _load_env_secrets_if_configured(config: AppConfig) -> dict[str, Any] | None:
         return None
 
 
+async def _load_env_secrets_if_configured(config: AppConfig) -> dict[str, Any] | None:
+    if not config.zeekr_secrets_file:
+        return None
+    return await asyncio.to_thread(_read_secrets_file_sync, config.zeekr_secrets_file)
+
+
 @router.get("/accounts", response_class=HTMLResponse)
 async def list_accounts(
     request: Request,
-    db: AsyncSession = Depends(get_db),
-    cfg=Depends(get_app_config),
+    db: DbDep,
+    cfg: ConfigDep,
 ) -> HTMLResponse:
     """Render Zeekr accounts and onboarding form."""
-    gsettings = await ensure_global_settings(db, cfg)
+    gsettings = await get_cached_global_settings(request, db, cfg)
+    lang = resolve_request_language(request, gsettings)
     accounts = (await db.execute(select(ZeekrAccount).order_by(ZeekrAccount.id))).scalars().all()
-    has_secrets_file = _load_env_secrets_if_configured(cfg) is not None
+    has_secrets_file = (await _load_env_secrets_if_configured(cfg)) is not None
     return templates.TemplateResponse(
         request,
         "accounts.html",
@@ -117,7 +98,7 @@ async def list_accounts(
             gsettings,
             accounts=accounts,
             has_secrets_file=has_secrets_file,
-            country_groups=ZEEKR_COUNTRY_GROUPS,
+            country_groups=get_country_groups(lang),
             default_country_code=(cfg.default_country_code or "ES").upper(),
             error=request.query_params.get("error"),
             message=request.query_params.get("message"),
@@ -127,6 +108,11 @@ async def list_accounts(
 
 @router.post("/accounts")
 async def create_or_update_account(
+    request: Request,
+    db: DbDep,
+    cfg: ConfigDep,
+    cipher: CipherDep,
+    orchestrator: OrchestratorDep,
     label: str = Form("Cuenta Zeekr Secundaria"),
     username: str = Form(...),
     password: str = Form(...),
@@ -140,37 +126,52 @@ async def create_or_update_account(
     vin_key: str = Form(""),
     vin_iv: str = Form(""),
     prod_secret: str = Form(""),
-    db: AsyncSession = Depends(get_db),
-    cfg=Depends(get_app_config),
-    cipher=Depends(get_cipher),
-    orchestrator=Depends(get_orchestrator),
 ) -> RedirectResponse:
     """Save encrypted Zeekr credentials + APK secrets and test vehicle sync."""
+    gsettings = await get_cached_global_settings(request, db, cfg)
+    lang = resolve_request_language(request, gsettings)
     raw_secrets: dict[str, Any] = {}
-    if secrets_file is not None and secrets_file.filename:
-        raw_bytes = await secrets_file.read()
-        if raw_bytes.strip():
-            raw_secrets = json.loads(raw_bytes.decode("utf-8"))
-    elif secrets_json.strip():
-        raw_secrets = json.loads(secrets_json)
-    elif use_env_secrets_file and (env_data := _load_env_secrets_if_configured(cfg)):
-        raw_secrets = env_data
-    else:
-        raw_secrets = {
-            "hmac_access_key": hmac_access_key,
-            "hmac_secret_key": hmac_secret_key,
-            "password_public_key": password_public_key,
-            "vin_key": vin_key,
-            "vin_iv": vin_iv,
-            "prod_secret": prod_secret,
-        }
-
     try:
+        if secrets_file is not None and secrets_file.filename:
+            raw_bytes = await secrets_file.read(_MAX_SECRETS_BYTES + 1)
+            if len(raw_bytes) > _MAX_SECRETS_BYTES:
+                err = quote(translate("accounts.secrets_file_too_large", lang=lang))
+                return RedirectResponse(
+                    f"/accounts?error={err}", status_code=status.HTTP_303_SEE_OTHER
+                )
+            if raw_bytes.strip():
+                loaded = json.loads(raw_bytes.decode("utf-8"))
+                if not isinstance(loaded, dict):
+                    raise ValueError(translate("accounts.secrets_json_must_be_object", lang=lang))
+                raw_secrets = loaded
+        elif secrets_json.strip():
+            if len(secrets_json) > _MAX_SECRETS_BYTES:
+                err = quote(translate("accounts.secrets_json_too_large", lang=lang))
+                return RedirectResponse(
+                    f"/accounts?error={err}", status_code=status.HTTP_303_SEE_OTHER
+                )
+            loaded = json.loads(secrets_json)
+            if not isinstance(loaded, dict):
+                raise ValueError(translate("accounts.secrets_json_must_be_object", lang=lang))
+            raw_secrets = loaded
+        elif use_env_secrets_file and (env_data := await _load_env_secrets_if_configured(cfg)):
+            raw_secrets = env_data
+        else:
+            raw_secrets = {
+                "hmac_access_key": hmac_access_key,
+                "hmac_secret_key": hmac_secret_key,
+                "password_public_key": password_public_key,
+                "vin_key": vin_key,
+                "vin_iv": vin_iv,
+                "prod_secret": prod_secret,
+            }
         parsed_secrets = ApkSecrets.from_json_dict(raw_secrets)
+    except (json.JSONDecodeError, UnicodeDecodeError):
+        err = quote(translate("accounts.secrets_json_invalid", lang=lang))
+        return RedirectResponse(f"/accounts?error={err}", status_code=status.HTTP_303_SEE_OTHER)
     except Exception as exc:
-        return RedirectResponse(
-            f"/accounts?error={str(exc)}", status_code=status.HTTP_303_SEE_OTHER
-        )
+        err = quote(redact_sensitive_text(exc, max_len=180))
+        return RedirectResponse(f"/accounts?error={err}", status_code=status.HTTP_303_SEE_OTHER)
 
     existing = (
         await db.execute(select(ZeekrAccount).where(ZeekrAccount.username == username.strip()))
@@ -197,18 +198,22 @@ async def create_or_update_account(
         account.status = "pending"
 
     await db.commit()
+    orchestrator.reset_relogin_state(account.id)
+    orchestrator.invalidate_adapter(account.id)
 
     try:
         cars = await orchestrator.sync_account_vehicles(account.id)
         await orchestrator.reload_accounts()
-        msg = f"Conectado correctamente. Vehículos detectados: {len(cars)}"
+        msg = quote(translate("accounts.connected_vehicles", lang=lang, count=len(cars)))
         return RedirectResponse(f"/accounts?message={msg}", status_code=status.HTTP_303_SEE_OTHER)
     except Exception as exc:
         account.status = "error"
-        account.last_error = str(exc)[:500]
+        account.last_error = redact_sensitive_text(exc, max_len=500)
         await db.commit()
+        safe_msg = redact_sensitive_text(exc, max_len=180)
+        err = quote(translate("accounts.connect_error", lang=lang, error=safe_msg))
         return RedirectResponse(
-            f"/accounts?error=Error al conectar: {str(exc)[:180]}",
+            f"/accounts?error={err}",
             status_code=status.HTTP_303_SEE_OTHER,
         )
 
@@ -216,52 +221,66 @@ async def create_or_update_account(
 @router.post("/accounts/{account_id}/sync")
 async def sync_account(
     account_id: int,
-    orchestrator=Depends(get_orchestrator),
+    request: Request,
+    db: DbDep,
+    cfg: ConfigDep,
+    orchestrator: OrchestratorDep,
 ) -> RedirectResponse:
     """Sync vehicles for an existing account."""
+    gsettings = await get_cached_global_settings(request, db, cfg)
+    lang = resolve_request_language(request, gsettings)
+    orchestrator.reset_relogin_state(account_id)
     try:
         cars = await orchestrator.sync_account_vehicles(account_id)
+        msg = quote(translate("accounts.vehicles_synced", lang=lang, count=len(cars)))
         return RedirectResponse(
-            f"/accounts?message=Vehículos sincronizados: {len(cars)}",
+            f"/accounts?message={msg}",
             status_code=status.HTTP_303_SEE_OTHER,
         )
     except Exception as exc:
-        return RedirectResponse(
-            f"/accounts?error={str(exc)[:180]}", status_code=status.HTTP_303_SEE_OTHER
-        )
+        err = quote(redact_sensitive_text(exc, max_len=180))
+        return RedirectResponse(f"/accounts?error={err}", status_code=status.HTTP_303_SEE_OTHER)
 
 
 @router.post("/accounts/{account_id}/relogin")
 async def relogin_account(
     account_id: int,
-    db: AsyncSession = Depends(get_db),
-    orchestrator=Depends(get_orchestrator),
+    request: Request,
+    db: DbDep,
+    cfg: ConfigDep,
+    orchestrator: OrchestratorDep,
 ) -> RedirectResponse:
     """Force fresh login for account_id."""
     account = await db.get(ZeekrAccount, account_id)
     if account is None:
         return RedirectResponse("/accounts", status_code=status.HTTP_303_SEE_OTHER)
+    gsettings = await get_cached_global_settings(request, db, cfg)
+    lang = resolve_request_language(request, gsettings)
+    orchestrator.reset_relogin_state(account_id)
     try:
-        adapter = orchestrator._adapters.get(account_id) or orchestrator.build_adapter_for_account(
-            account
-        )
-        orchestrator._adapters[account_id] = adapter
+        adapter = orchestrator.get_or_create_adapter(account)
         await adapter.force_relogin()
+        account.status = "connected"
+        account.last_error = None
+        await db.commit()
+        msg = quote(translate("accounts.session_renewed", lang=lang))
         return RedirectResponse(
-            "/accounts?message=Sesión renovada correctamente",
+            f"/accounts?message={msg}",
             status_code=status.HTTP_303_SEE_OTHER,
         )
     except Exception as exc:
-        return RedirectResponse(
-            f"/accounts?error={str(exc)[:180]}", status_code=status.HTTP_303_SEE_OTHER
-        )
+        account.status = "error"
+        account.last_error = redact_sensitive_text(exc, max_len=500)
+        await db.commit()
+        err = quote(redact_sensitive_text(exc, max_len=180))
+        return RedirectResponse(f"/accounts?error={err}", status_code=status.HTTP_303_SEE_OTHER)
 
 
 @router.post("/accounts/{account_id}/delete")
 async def delete_account(
     account_id: int,
-    db: AsyncSession = Depends(get_db),
-    orchestrator=Depends(get_orchestrator),
+    db: DbDep,
+    orchestrator: OrchestratorDep,
 ) -> RedirectResponse:
     """Delete Zeekr account and reload worker tasks."""
     account = await db.get(ZeekrAccount, account_id)

@@ -1,11 +1,12 @@
 """Tests for ZeekrAccountClient async adapter and relogin/carry-forward behavior."""
 
+import time
 from types import SimpleNamespace
 
 import pytest
 from zeekr_ev_api.exceptions import AuthException, ZeekrException
 
-from zeekrmate.zeekr.adapter import ZeekrAccountClient
+from zeekrmate.zeekr.adapter import JourneyLogUnauthorizedError, ZeekrAccountClient
 from zeekrmate.zeekr.types import ApkSecrets
 
 
@@ -128,3 +129,77 @@ async def test_adapter_bounded_carry_forward():
     assert (await adapter.get_charging_status("VIN1"))["chargePower"] == "150.0"  # stale 1/2
     assert (await adapter.get_charging_status("VIN1"))["chargePower"] == "150.0"  # stale 2/2
     assert await adapter.get_charging_status("VIN1") is None  # exceeded max_stale_updates=2
+
+
+@pytest.mark.asyncio
+async def test_adapter_restores_x_project_id_on_session_load():
+    """Ensure EU/LA X-PROJECT-ID is restored when ZeekrClient loads a saved session."""
+    adapter = ZeekrAccountClient(
+        username="u@example.com",
+        password="pw",
+        country_code="ES",
+        secrets=_make_secrets(),
+        session_data={
+            "username": "u@example.com",
+            "country_code": "ES",
+            "bearer_token": "cached",
+            "region_code": "EU",
+            "app_server_host": "https://gateway-pub-azure.zeekr.eu/overseas-app/",
+            "usercenter_host": "https://gateway-pub-azure.zeekr.eu/zeekr-cuc-idaas/",
+            "message_host": "https://gateway-pub-azure.zeekr.eu/eu-message-core/",
+            "region_login_server": "https://eu-snc-tsp-api-gw.zeekrlife.com/",
+        },
+    )
+    assert adapter._client.logged_in is True
+    assert adapter._client.logged_in_headers["X-PROJECT-ID"] == "ZEEKR_EU"
+
+
+@pytest.mark.asyncio
+async def test_adapter_raises_journey_log_unauthorized_on_079001(monkeypatch):
+    from zeekr_ev_api import network
+
+    adapter = ZeekrAccountClient(
+        username="u@example.com",
+        password="pw",
+        country_code="ES",
+        secrets=_make_secrets(),
+        session_data={
+            "username": "u@example.com",
+            "country_code": "ES",
+            "bearer_token": "cached",
+            "region_code": "EU",
+            "region_login_server": "https://eu-snc-tsp-api-gw.zeekrlife.com/",
+        },
+    )
+    monkeypatch.setattr(adapter._client, "_get_encrypted_vin", lambda vin: "enc-vin")
+    monkeypatch.setattr(
+        network,
+        "appSignedPost",
+        lambda *args, **kwargs: {
+            "code": "079001",
+            "msg": "[SDK]此接口未被授权，无法访问!",  # noqa: RUF001
+            "success": False,
+        },
+    )
+    with pytest.raises(JourneyLogUnauthorizedError):
+        await adapter.get_journey_log("L6T79Z1E000000001")
+
+
+@pytest.mark.asyncio
+async def test_adapter_raises_on_api_timeout():
+    class SlowClient(FakeZeekrClient):
+        def get_vehicle_status(self, vin: str):
+            time.sleep(0.2)
+            return {}
+
+    adapter = ZeekrAccountClient(
+        username="u@example.com",
+        password="pw",
+        country_code="ES",
+        secrets=_make_secrets(),
+        session_data={"bearer_token": "cached"},
+        client_factory=lambda **kw: SlowClient(**kw),
+        timeout_s=0.05,
+    )
+    with pytest.raises(ZeekrException, match="timed out"):
+        await adapter.get_vehicle_status("L6T79Z1E000000001")

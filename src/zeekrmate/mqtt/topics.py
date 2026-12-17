@@ -6,7 +6,7 @@ import json
 from datetime import datetime
 from typing import Any
 
-from zeekrmate.db.models import Car
+from zeekrmate.db.models import Car, CarSettings
 from zeekrmate.engine.state_machine import compute_ideal_range_km
 from zeekrmate.zeekr.types import ChargingSnapshot, TelemetrySnapshot
 
@@ -28,6 +28,7 @@ def _fmt_num(val: float | int | None, decimals: int | None = None) -> str | None
 def build_car_topic_values(
     *,
     car: Car,
+    car_settings: CarSettings | None = None,
     snapshot: TelemetrySnapshot,
     charging: ChargingSnapshot | None,
     state_name: str,
@@ -37,7 +38,7 @@ def build_car_topic_values(
     state_since: datetime | None,
 ) -> dict[str, str]:
     """Return relative MQTT topic -> payload strings for one car."""
-    ideal_km = compute_ideal_range_km(snapshot)
+    ideal_km = compute_ideal_range_km(snapshot, car, car_settings)
     any_door_open = any(snapshot.doors_open.values()) if snapshot.doors_open else None
 
     values: dict[str, str | None] = {

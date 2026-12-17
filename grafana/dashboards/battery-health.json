@@ -10,7 +10,7 @@
   "version": 1,
   "refresh": "30s",
   "time": {
-    "from": "now-365d",
+    "from": "now-30d",
     "to": "now"
   },
   "templating": {
@@ -106,10 +106,30 @@
         }
       ],
       "fieldConfig": {
-        "defaults": {},
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "text",
+                "value": null
+              }
+            ]
+          }
+        },
         "overrides": []
       },
-      "options": {}
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "orientation": "auto",
+        "textMode": "value_and_name",
+        "wideLayout": false
+      }
     },
     {
       "id": 2,

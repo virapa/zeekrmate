@@ -12,7 +12,7 @@ services:
       - DATABASE_NAME=${DATABASE_NAME:-zeekrmate}
       - DATABASE_HOST=database
       - DATABASE_PORT=5432
-      - MQTT_ENABLED=${MQTT_ENABLED:-true}
+      - MQTT_ENABLED=${MQTT_ENABLED:-false}
       - MQTT_HOST=mosquitto
       - MQTT_PORT=1883
       - MQTT_NAMESPACE=${MQTT_NAMESPACE:-zeekrmate}
@@ -21,10 +21,18 @@ services:
       - DEFAULT_COUNTRY_CODE=${DEFAULT_COUNTRY_CODE:-ES}
       - GRAFANA_URL=http://localhost:${GRAFANA_PORT:-3300}
       - BASE_URL=http://localhost:${ZEEKR_WEB_PORT:-4000}
+      - WEB_AUTH_ENABLED=${WEB_AUTH_ENABLED:-false}
+      - WEB_AUTH_USERNAME=${WEB_AUTH_USERNAME:-}
+      - WEB_AUTH_PASSWORD=${WEB_AUTH_PASSWORD:-}
+      - WEB_AUTH_PASSWORD_HASH=${WEB_AUTH_PASSWORD_HASH:-}
+      - API_TOKEN=${API_TOKEN:-}
+      - TRUSTED_PROXY_HOPS=${TRUSTED_PROXY_HOPS:-0}
       - TZ=${TZ:-Europe/Madrid}
       - UVICORN_EXTRA_ARGS=--reload
+    security_opt:
+      - no-new-privileges:true
     ports:
-      - "${ZEEKR_WEB_PORT:-4000}:4000"
+      - "${BIND_ADDR:-127.0.0.1}:${ZEEKR_WEB_PORT:-4000}:4000"
     volumes:
       - ./src:/app/src
       - ./alembic:/app/alembic
@@ -42,8 +50,10 @@ services:
       - POSTGRES_USER=${DATABASE_USER:-zeekrmate}
       - POSTGRES_PASSWORD=${DATABASE_PASS:-secret}
       - POSTGRES_DB=${DATABASE_NAME:-zeekrmate}
+    security_opt:
+      - no-new-privileges:true
     ports:
-      - "${POSTGRES_PORT:-5432}:5432"
+      - "${BIND_ADDR:-127.0.0.1}:${POSTGRES_PORT:-5432}:5432"
     volumes:
       - zeekrmate-dev-db:/var/lib/postgresql/data
     healthcheck:
@@ -66,25 +76,16 @@ services:
       - DATABASE_PORT=5432
       - GF_SECURITY_ADMIN_USER=${GRAFANA_ADMIN_USER:-admin}
       - GF_SECURITY_ADMIN_PASSWORD=${GRAFANA_ADMIN_PASSWORD:-admin}
+    security_opt:
+      - no-new-privileges:true
     ports:
-      - "${GRAFANA_PORT:-3300}:3000"
+      - "${BIND_ADDR:-127.0.0.1}:${GRAFANA_PORT:-3300}:3000"
     volumes:
       - zeekrmate-dev-grafana:/var/lib/grafana
     depends_on:
       database:
         condition: service_healthy
 
-  mosquitto:
-    image: eclipse-mosquitto:2
-    container_name: zeekrmate-dev-mosquitto
-    restart: unless-stopped
-    ports:
-      - "${MQTT_PORT:-1883}:1883"
-    volumes:
-      - ./docker/mosquitto/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
-      - zeekrmate-dev-mosquitto:/mosquitto/data
-
 volumes:
   zeekrmate-dev-db:
   zeekrmate-dev-grafana:
-  zeekrmate-dev-mosquitto:

@@ -10,7 +10,7 @@
   "version": 1,
   "refresh": "30s",
   "time": {
-    "from": "now-365d",
+    "from": "now-30d",
     "to": "now"
   },
   "templating": {

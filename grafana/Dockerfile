@@ -1,4 +1,7 @@
+# syntax=docker/dockerfile:1
 FROM grafana/grafana:11.4.0
 
-COPY provisioning /etc/grafana/provisioning
-COPY dashboards /dashboards
+COPY --chown=root:root provisioning /etc/grafana/provisioning
+COPY --chown=root:root dashboards /dashboards
+
+USER 472

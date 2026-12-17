@@ -28,10 +28,13 @@ build/
 .coverage
 htmlcov/
 
-# Local runtime data
+# Local runtime data & backups
 data/
 logs/
+backups/
 *.log
+*.dump
+*.zeekrmate.jsonl.gz
 
 # IDE
 .vscode/
