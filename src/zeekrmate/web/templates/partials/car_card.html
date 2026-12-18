@@ -6,19 +6,19 @@
   <div class="flex items-start justify-between gap-3">
     <div>
       <div class="flex items-center gap-2">
-        <h2 class="text-lg font-semibold text-white">{{ view.car.name or ('Zeekr ' ~ view.car.vin) }}</h2>
-        <span class="text-xs px-2 py-0.5 rounded-full bg-slate-800 text-slate-300">{{ view.car.model or 'Zeekr' }} {{ view.car.trim_badging or '' }}</span>
+        <h2 class="text-lg font-semibold text-slate-900 dark:text-white">{{ view.car.name or ('Zeekr ' ~ view.car.vin) }}</h2>
+        <span class="text-xs px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300">{{ view.car.model or 'Zeekr' }} {{ view.car.trim_badging or '' }}</span>
       </div>
-      <p class="text-xs text-slate-400 font-mono mt-0.5">{{ view.car.vin }}</p>
+      <p class="text-xs text-slate-500 dark:text-slate-400 font-mono mt-0.5">{{ view.car.vin }}</p>
     </div>
     <div class="flex items-center gap-2">
       {% set badge_cls = {
-        'charging': 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40',
-        'driving': 'bg-sky-500/20 text-sky-300 border-sky-500/40',
-        'online': 'bg-amber-500/20 text-amber-300 border-amber-500/40',
-        'asleep': 'bg-slate-700/60 text-slate-300 border-slate-600',
-        'offline': 'bg-rose-500/20 text-rose-300 border-rose-500/40'
-      }.get(view.state, 'bg-slate-700 text-slate-300 border-slate-600') %}
+        'charging': 'bg-emerald-500/15 text-emerald-700 border-emerald-500/40 dark:bg-emerald-500/20 dark:text-emerald-300',
+        'driving': 'bg-sky-500/15 text-sky-700 border-sky-500/40 dark:bg-sky-500/20 dark:text-sky-300',
+        'online': 'bg-amber-500/15 text-amber-700 border-amber-500/40 dark:bg-amber-500/20 dark:text-amber-300',
+        'asleep': 'bg-slate-200/80 text-slate-700 border-slate-300 dark:bg-slate-700/60 dark:text-slate-300 dark:border-slate-600',
+        'offline': 'bg-rose-500/15 text-rose-700 border-rose-500/40 dark:bg-rose-500/20 dark:text-rose-300'
+      }.get(view.state, 'bg-slate-200 text-slate-700 border-slate-300 dark:bg-slate-700 dark:text-slate-300 dark:border-slate-600') %}
       <span class="px-2.5 py-1 rounded-full text-xs font-medium border {{ badge_cls }}">
         {{ t('car.state.paused') if view.paused else t('car.state.' ~ view.state) }}
       </span>
@@ -28,39 +28,39 @@
   {% if view.pos %}
   <div>
     <div class="flex justify-between text-sm mb-1">
-      <span class="text-slate-300 font-medium">{{ t('car.battery') }}: <strong class="text-white">{{ view.pos.battery_level if view.pos.battery_level is not none else '--' }}%</strong></span>
-      <span class="text-slate-400">{{ t('car.range') }}: <strong class="text-white">{{ view.pos.rated_battery_range_km if view.pos.rated_battery_range_km is not none else '--' }} km</strong></span>
+      <span class="text-slate-700 dark:text-slate-300 font-medium">{{ t('car.battery') }}: <strong class="text-slate-900 dark:text-white">{{ view.pos.battery_level if view.pos.battery_level is not none else '--' }}%</strong></span>
+      <span class="text-slate-600 dark:text-slate-400">{{ t('car.range') }}: <strong class="text-slate-900 dark:text-white">{{ view.pos.rated_battery_range_km if view.pos.rated_battery_range_km is not none else '--' }} km</strong></span>
     </div>
-    <div class="w-full h-2.5 rounded-full bg-slate-800 overflow-hidden">
-      <div class="h-full bg-emerald-400" style="width: {{ view.pos.battery_level or 0 }}%;"></div>
+    <div class="w-full h-2.5 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
+      <div class="h-full bg-emerald-500 dark:bg-emerald-400" style="width: {{ view.pos.battery_level or 0 }}%;"></div>
     </div>
     <div class="mt-3 grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
-      <div class="rounded-lg bg-slate-900/70 p-2.5">
-        <div class="text-slate-400">{{ t('car.odometer') }}</div>
-        <div class="text-white font-semibold mt-0.5">{{ '%.1f km'|format(view.pos.odometer) if view.pos.odometer else '--' }}</div>
+      <div class="rounded-lg bg-slate-100 dark:bg-slate-900/70 p-2.5">
+        <div class="text-slate-500 dark:text-slate-400">{{ t('car.odometer') }}</div>
+        <div class="text-slate-900 dark:text-white font-semibold mt-0.5">{{ '%.1f km'|format(view.pos.odometer) if view.pos.odometer else '--' }}</div>
       </div>
-      <div class="rounded-lg bg-slate-900/70 p-2.5">
-        <div class="text-slate-400">{{ t('car.projected_100') }}</div>
-        <div class="text-white font-semibold mt-0.5">{{ view.pos.projected_100_range_km ~ ' km' if view.pos.projected_100_range_km else '--' }}</div>
+      <div class="rounded-lg bg-slate-100 dark:bg-slate-900/70 p-2.5">
+        <div class="text-slate-500 dark:text-slate-400">{{ t('car.projected_100') }}</div>
+        <div class="text-slate-900 dark:text-white font-semibold mt-0.5">{{ view.pos.projected_100_range_km ~ ' km' if view.pos.projected_100_range_km else '--' }}</div>
       </div>
-      <div class="rounded-lg bg-slate-900/70 p-2.5">
-        <div class="text-slate-400">{{ t('car.battery_12v') }}</div>
-        <div class="text-white font-semibold mt-0.5">{{ view.pos.aux_battery_voltage ~ ' V' if view.pos.aux_battery_voltage else '--' }}</div>
+      <div class="rounded-lg bg-slate-100 dark:bg-slate-900/70 p-2.5">
+        <div class="text-slate-500 dark:text-slate-400">{{ t('car.battery_12v') }}</div>
+        <div class="text-slate-900 dark:text-white font-semibold mt-0.5">{{ view.pos.aux_battery_voltage ~ ' V' if view.pos.aux_battery_voltage else '--' }}</div>
       </div>
-      <div class="rounded-lg bg-slate-900/70 p-2.5">
-        <div class="text-slate-400">{{ t('car.zone_interior') }}</div>
-        <div class="text-white font-semibold mt-0.5">{{ view.geofence_name or (view.pos.inside_temp ~ ' °C' if view.pos.inside_temp else '--') }}</div>
+      <div class="rounded-lg bg-slate-100 dark:bg-slate-900/70 p-2.5">
+        <div class="text-slate-500 dark:text-slate-400">{{ t('car.zone_interior') }}</div>
+        <div class="text-slate-900 dark:text-white font-semibold mt-0.5">{{ view.geofence_name or (view.pos.inside_temp ~ ' °C' if view.pos.inside_temp else '--') }}</div>
       </div>
     </div>
   </div>
   {% else %}
-  <p class="text-sm text-slate-400">{{ t('car.waiting_telemetry') }}</p>
+  <p class="text-sm text-slate-600 dark:text-slate-400">{{ t('car.waiting_telemetry') }}</p>
   {% endif %}
 
   {% if view.active_charge %}
   <div class="rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-3 text-xs space-y-1">
-    <div class="font-semibold text-emerald-300">{{ t('car.charging_in_progress') }}</div>
-    <div class="flex flex-wrap gap-4 text-slate-200">
+    <div class="font-semibold text-emerald-700 dark:text-emerald-300">{{ t('car.charging_in_progress') }}</div>
+    <div class="flex flex-wrap gap-4 text-slate-700 dark:text-slate-200">
       <span>{{ t('car.power') }}: <strong>{{ '%.1f kW'|format(view.charging_snapshot.charge_power_kw) if view.charging_snapshot else '--' }}</strong></span>
       <span>{{ t('car.added') }}: <strong>{{ '%.2f kWh'|format(view.charge_energy_added or 0) }}</strong></span>
       {% if view.charging_snapshot and view.charging_snapshot.charge_voltage_v %}
@@ -72,14 +72,14 @@
 
   {% if view.pos and view.pos.tpms_pressure_fl %}
   <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center text-xs">
-    <div class="rounded bg-slate-900/70 py-1.5">FL: <strong>{{ view.pos.tpms_pressure_fl }}</strong> bar</div>
-    <div class="rounded bg-slate-900/70 py-1.5">FR: <strong>{{ view.pos.tpms_pressure_fr }}</strong> bar</div>
-    <div class="rounded bg-slate-900/70 py-1.5">RL: <strong>{{ view.pos.tpms_pressure_rl }}</strong> bar</div>
-    <div class="rounded bg-slate-900/70 py-1.5">RR: <strong>{{ view.pos.tpms_pressure_rr }}</strong> bar</div>
+    <div class="rounded bg-slate-100 dark:bg-slate-900/70 py-1.5">FL: <strong>{{ view.pos.tpms_pressure_fl }}</strong> bar</div>
+    <div class="rounded bg-slate-100 dark:bg-slate-900/70 py-1.5">FR: <strong>{{ view.pos.tpms_pressure_fr }}</strong> bar</div>
+    <div class="rounded bg-slate-100 dark:bg-slate-900/70 py-1.5">RL: <strong>{{ view.pos.tpms_pressure_rl }}</strong> bar</div>
+    <div class="rounded bg-slate-100 dark:bg-slate-900/70 py-1.5">RR: <strong>{{ view.pos.tpms_pressure_rr }}</strong> bar</div>
   </div>
   {% endif %}
 
-  <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-800 text-xs">
+  <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-200 dark:border-slate-800 text-xs">
     <div class="flex flex-wrap gap-2">
       {% if view.paused %}
       <form method="post" action="/cars/{{ view.car.id }}/resume">
@@ -89,19 +89,19 @@
       {% else %}
       <form method="post" action="/cars/{{ view.car.id }}/pause">
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
-        <button class="px-3 py-1.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-200">{{ t('car.pause_logging') }}</button>
+        <button class="px-3 py-1.5 rounded bg-slate-100 hover:bg-slate-200 text-slate-700 dark:bg-slate-800 dark:hover:bg-slate-700 dark:text-slate-200">{{ t('car.pause_logging') }}</button>
       </form>
       {% endif %}
       <form method="post" action="/cars/{{ view.car.id }}/backfill">
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
-        <button class="px-3 py-1.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-200">{{ t('car.sync_journey_log') }}</button>
+        <button class="px-3 py-1.5 rounded bg-slate-100 hover:bg-slate-200 text-slate-700 dark:bg-slate-800 dark:hover:bg-slate-700 dark:text-slate-200">{{ t('car.sync_journey_log') }}</button>
       </form>
     </div>
     <div class="flex gap-2">
       {% if view.pos %}
-      <a href="/geo-fences/new?lat={{ view.pos.latitude }}&lng={{ view.pos.longitude }}" class="px-2.5 py-1.5 rounded bg-slate-800 hover:bg-slate-700 text-amber-300">{{ t('car.add_geofence_here') }}</a>
+      <a href="/geo-fences/new?lat={{ view.pos.latitude }}&lng={{ view.pos.longitude }}" class="px-2.5 py-1.5 rounded bg-slate-100 hover:bg-slate-200 text-amber-700 dark:bg-slate-800 dark:hover:bg-slate-700 dark:text-amber-300">{{ t('car.add_geofence_here') }}</a>
       {% endif %}
-      <a href="{{ grafana_url }}/d/zeekrmate-overview?var-car_id={{ view.car.id }}" target="_blank" rel="noopener" class="px-2.5 py-1.5 rounded bg-sky-600/20 hover:bg-sky-600/30 text-sky-300">{{ t('car.view_in_grafana') }}</a>
+      <a href="{{ grafana_url }}/d/zeekrmate-overview?var-car_id={{ view.car.id }}" target="_blank" rel="noopener" class="px-2.5 py-1.5 rounded bg-sky-500/15 hover:bg-sky-500/25 text-sky-700 dark:bg-sky-600/20 dark:hover:bg-sky-600/30 dark:text-sky-300">{{ t('car.view_in_grafana') }}</a>
     </div>
   </div>
 </div>

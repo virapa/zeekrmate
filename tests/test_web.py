@@ -81,10 +81,25 @@ async def test_web_ui_full_flows():
         assert "HealthResponse" in openapi["components"]["schemas"]
         assert "VehicleSummaryResponse" in openapi["components"]["schemas"]
 
-        # 2. Empty dashboard
+        # 2. Empty dashboard + logo/favicon/theme assets
         r_home = await client.get("/")
         assert r_home.status_code == 200
         assert "ZeekrMate" in r_home.text
+        assert "/static/zeekrmate-mark.svg" in r_home.text
+        assert "/favicon.ico" in r_home.text
+        assert 'id="theme-toggle"' in r_home.text
+        assert "darkMode: 'class'" in r_home.text
+
+        for asset_path, expected_ct in (
+            ("/static/zeekrmate-mark.svg", "image/svg+xml"),
+            ("/static/favicon-32x32.png", "image/png"),
+            ("/static/apple-touch-icon.png", "image/png"),
+            ("/favicon.ico", "image/x-icon"),
+        ):
+            r_asset = await client.get(asset_path)
+            assert r_asset.status_code == 200
+            assert expected_ct in r_asset.headers["content-type"]
+            assert len(r_asset.content) > 0
 
         # 2.5 Accounts page shows grouped country selector
         r_acc_page = await client.get("/accounts")

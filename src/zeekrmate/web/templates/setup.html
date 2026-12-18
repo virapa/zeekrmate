@@ -3,24 +3,24 @@
 {% block content %}
 <div class="max-w-md mx-auto mt-8 card p-6 space-y-5">
   <div>
-    <span class="inline-block px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 text-xs font-semibold mb-2">{{ t('auth.first_boot_badge') }}</span>
-    <h1 class="text-xl font-semibold text-white">{{ t('auth.setup_heading') }}</h1>
-    <p class="text-xs text-slate-400 mt-1">{{ t('auth.setup_subtitle_prefix') }} <code>WEB_AUTH_*</code> {{ t('auth.setup_subtitle_middle') }} <code>.env</code>.</p>
+    <span class="inline-block px-2 py-0.5 rounded bg-amber-500/15 text-amber-700 dark:bg-amber-500/20 dark:text-amber-300 text-xs font-semibold mb-2">{{ t('auth.first_boot_badge') }}</span>
+    <h1 class="text-xl font-semibold text-slate-900 dark:text-white">{{ t('auth.setup_heading') }}</h1>
+    <p class="text-xs text-slate-600 dark:text-slate-400 mt-1">{{ t('auth.setup_subtitle_prefix') }} <code>WEB_AUTH_*</code> {{ t('auth.setup_subtitle_middle') }} <code>.env</code>.</p>
   </div>
 
   <form method="post" action="/setup" class="space-y-4 text-sm">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
     <div>
-      <label class="block text-xs text-slate-400 mb-1">{{ t('auth.admin_username') }}</label>
-      <input name="username" type="text" value="{{ entered_username or 'admin' }}" autocomplete="username" minlength="2" maxlength="120" class="w-full rounded-lg bg-slate-900 border border-slate-700 px-3 py-2 text-white" required autofocus />
+      <label class="block text-xs text-slate-600 dark:text-slate-400 mb-1">{{ t('auth.admin_username') }}</label>
+      <input name="username" type="text" value="{{ entered_username or 'admin' }}" autocomplete="username" minlength="2" maxlength="120" class="w-full rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 px-3 py-2 text-slate-900 dark:text-white" required autofocus />
     </div>
     <div>
-      <label class="block text-xs text-slate-400 mb-1">{{ t('auth.password_min_chars') }}</label>
-      <input name="password" type="password" autocomplete="new-password" minlength="10" class="w-full rounded-lg bg-slate-900 border border-slate-700 px-3 py-2 text-white" required />
+      <label class="block text-xs text-slate-600 dark:text-slate-400 mb-1">{{ t('auth.password_min_chars') }}</label>
+      <input name="password" type="password" autocomplete="new-password" minlength="10" class="w-full rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 px-3 py-2 text-slate-900 dark:text-white" required />
     </div>
     <div>
-      <label class="block text-xs text-slate-400 mb-1">{{ t('auth.password_confirm') }}</label>
-      <input name="password_confirm" type="password" autocomplete="new-password" minlength="10" class="w-full rounded-lg bg-slate-900 border border-slate-700 px-3 py-2 text-white" required />
+      <label class="block text-xs text-slate-600 dark:text-slate-400 mb-1">{{ t('auth.password_confirm') }}</label>
+      <input name="password_confirm" type="password" autocomplete="new-password" minlength="10" class="w-full rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 px-3 py-2 text-slate-900 dark:text-white" required />
     </div>
     <button type="submit" class="w-full py-2.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-semibold">{{ t('auth.setup_submit') }}</button>
   </form>

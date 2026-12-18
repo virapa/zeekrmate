@@ -3,47 +3,47 @@
 {% block content %}
 <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
   <div class="card p-6 space-y-4">
-    <h1 class="text-xl font-semibold text-white">{{ t('settings.global_heading') }}</h1>
+    <h1 class="text-xl font-semibold text-slate-900 dark:text-white">{{ t('settings.global_heading') }}</h1>
     <form method="post" action="/settings/global" class="space-y-3 text-sm">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
       <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
         <div>
-          <label class="block text-xs text-slate-400 mb-1">{{ t('settings.distance') }}</label>
-          <select name="unit_of_length" class="w-full rounded-lg bg-slate-900 border border-slate-700 px-2.5 py-2 text-white">
+          <label class="block text-xs text-slate-600 dark:text-slate-400 mb-1">{{ t('settings.distance') }}</label>
+          <select name="unit_of_length" class="w-full rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 px-2.5 py-2 text-slate-900 dark:text-white">
             <option value="km" {% if settings.unit_of_length == 'km' %}selected{% endif %}>km</option>
             <option value="mi" {% if settings.unit_of_length == 'mi' %}selected{% endif %}>mi</option>
           </select>
         </div>
         <div>
-          <label class="block text-xs text-slate-400 mb-1">{{ t('settings.temperature') }}</label>
-          <select name="unit_of_temperature" class="w-full rounded-lg bg-slate-900 border border-slate-700 px-2.5 py-2 text-white">
+          <label class="block text-xs text-slate-600 dark:text-slate-400 mb-1">{{ t('settings.temperature') }}</label>
+          <select name="unit_of_temperature" class="w-full rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 px-2.5 py-2 text-slate-900 dark:text-white">
             <option value="C" {% if settings.unit_of_temperature == 'C' %}selected{% endif %}>°C</option>
             <option value="F" {% if settings.unit_of_temperature == 'F' %}selected{% endif %}>°F</option>
           </select>
         </div>
         <div>
-          <label class="block text-xs text-slate-400 mb-1">{{ t('settings.pressure') }}</label>
-          <select name="unit_of_pressure" class="w-full rounded-lg bg-slate-900 border border-slate-700 px-2.5 py-2 text-white">
+          <label class="block text-xs text-slate-600 dark:text-slate-400 mb-1">{{ t('settings.pressure') }}</label>
+          <select name="unit_of_pressure" class="w-full rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 px-2.5 py-2 text-slate-900 dark:text-white">
             <option value="bar" {% if settings.unit_of_pressure == 'bar' %}selected{% endif %}>bar</option>
             <option value="psi" {% if settings.unit_of_pressure == 'psi' %}selected{% endif %}>psi</option>
           </select>
         </div>
         <div>
-          <label class="block text-xs text-slate-400 mb-1">{{ t('settings.currency') }}</label>
-          <input name="currency" value="{{ settings.currency }}" class="w-full rounded-lg bg-slate-900 border border-slate-700 px-2.5 py-2 text-white uppercase" />
+          <label class="block text-xs text-slate-600 dark:text-slate-400 mb-1">{{ t('settings.currency') }}</label>
+          <input name="currency" value="{{ settings.currency }}" class="w-full rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 px-2.5 py-2 text-slate-900 dark:text-white uppercase" />
         </div>
       </div>
       <div class="grid grid-cols-2 gap-3">
         <div>
-          <label class="block text-xs text-slate-400 mb-1">{{ t('settings.preferred_range') }}</label>
-          <select name="preferred_range" class="w-full rounded-lg bg-slate-900 border border-slate-700 px-2.5 py-2 text-white">
+          <label class="block text-xs text-slate-600 dark:text-slate-400 mb-1">{{ t('settings.preferred_range') }}</label>
+          <select name="preferred_range" class="w-full rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 px-2.5 py-2 text-slate-900 dark:text-white">
             <option value="rated" {% if settings.preferred_range == 'rated' %}selected{% endif %}>{{ t('settings.range_rated') }}</option>
             <option value="ideal" {% if settings.preferred_range == 'ideal' %}selected{% endif %}>{{ t('settings.range_ideal') }}</option>
           </select>
         </div>
         <div>
-          <label class="block text-xs text-slate-400 mb-1">{{ t('settings.language') }}</label>
-          <select name="language" class="w-full rounded-lg bg-slate-900 border border-slate-700 px-2.5 py-2 text-white">
+          <label class="block text-xs text-slate-600 dark:text-slate-400 mb-1">{{ t('settings.language') }}</label>
+          <select name="language" class="w-full rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 px-2.5 py-2 text-slate-900 dark:text-white">
             {% for code, label in supported_languages.items() %}
             <option value="{{ code }}" {% if lang == code %}selected{% endif %}>{{ label }}</option>
             {% endfor %}
@@ -51,37 +51,37 @@
         </div>
       </div>
       <div>
-        <label class="block text-xs text-slate-400 mb-1">{{ t('settings.grafana_url') }}</label>
-        <input name="grafana_url" value="{{ settings.grafana_url or grafana_url }}" class="w-full rounded-lg bg-slate-900 border border-slate-700 px-3 py-2 text-white" />
+        <label class="block text-xs text-slate-600 dark:text-slate-400 mb-1">{{ t('settings.grafana_url') }}</label>
+        <input name="grafana_url" value="{{ settings.grafana_url or grafana_url }}" class="w-full rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 px-3 py-2 text-slate-900 dark:text-white" />
       </div>
       <div>
-        <label class="block text-xs text-slate-400 mb-1">{{ t('settings.base_url') }}</label>
-        <input name="base_url" value="{{ settings.base_url or '' }}" class="w-full rounded-lg bg-slate-900 border border-slate-700 px-3 py-2 text-white" />
+        <label class="block text-xs text-slate-600 dark:text-slate-400 mb-1">{{ t('settings.base_url') }}</label>
+        <input name="base_url" value="{{ settings.base_url or '' }}" class="w-full rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 px-3 py-2 text-slate-900 dark:text-white" />
       </div>
       <button type="submit" class="px-5 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-semibold">{{ t('settings.save_global') }}</button>
     </form>
   </div>
 
   <div class="card p-6 space-y-4">
-    <h2 class="text-xl font-semibold text-white">{{ t('settings.integrations_heading') }}</h2>
+    <h2 class="text-xl font-semibold text-slate-900 dark:text-white">{{ t('settings.integrations_heading') }}</h2>
     <div class="space-y-2 text-sm">
-      <div class="flex justify-between py-2 border-b border-slate-800">
-        <span class="text-slate-400">{{ t('settings.mqtt_broker', host=mqtt_stats.host, port=mqtt_stats.port) }}</span>
-        <span class="font-medium {% if mqtt_stats.connected %}text-emerald-300{% else %}text-amber-300{% endif %}">
+      <div class="flex justify-between py-2 border-b border-slate-200 dark:border-slate-800">
+        <span class="text-slate-600 dark:text-slate-400">{{ t('settings.mqtt_broker', host=mqtt_stats.host, port=mqtt_stats.port) }}</span>
+        <span class="font-medium {% if mqtt_stats.connected %}text-emerald-700 dark:text-emerald-300{% else %}text-amber-700 dark:text-amber-300{% endif %}">
           {{ t('settings.mqtt_connected') if mqtt_stats.connected else (t('settings.mqtt_disabled') if not mqtt_stats.enabled else t('settings.mqtt_reconnecting')) }}
         </span>
       </div>
-      <div class="flex justify-between py-2 border-b border-slate-800">
-        <span class="text-slate-400">{{ t('settings.ha_discovery') }}</span>
-        <span class="text-white">{{ t('settings.active') if mqtt_stats.ha_discovery else t('settings.inactive') }}</span>
+      <div class="flex justify-between py-2 border-b border-slate-200 dark:border-slate-800">
+        <span class="text-slate-600 dark:text-slate-400">{{ t('settings.ha_discovery') }}</span>
+        <span class="text-slate-900 dark:text-white">{{ t('settings.active') if mqtt_stats.ha_discovery else t('settings.inactive') }}</span>
       </div>
-      <div class="flex justify-between py-2 border-b border-slate-800">
-        <span class="text-slate-400">{{ t('settings.published_topics') }}</span>
-        <span class="text-white">{{ mqtt_stats.published_topics }}</span>
+      <div class="flex justify-between py-2 border-b border-slate-200 dark:border-slate-800">
+        <span class="text-slate-600 dark:text-slate-400">{{ t('settings.published_topics') }}</span>
+        <span class="text-slate-900 dark:text-white">{{ mqtt_stats.published_topics }}</span>
       </div>
       <div class="flex justify-between py-2">
-        <span class="text-slate-400">{{ t('settings.registered_accounts') }}</span>
-        <span class="text-white">{{ accounts|length }}</span>
+        <span class="text-slate-600 dark:text-slate-400">{{ t('settings.registered_accounts') }}</span>
+        <span class="text-slate-900 dark:text-white">{{ accounts|length }}</span>
       </div>
     </div>
   </div>
@@ -89,33 +89,33 @@
 
 {% if car_rows %}
 <div class="mt-6 space-y-4">
-  <h2 class="text-xl font-semibold text-white">{{ t('settings.per_car_heading') }}</h2>
+  <h2 class="text-xl font-semibold text-slate-900 dark:text-white">{{ t('settings.per_car_heading') }}</h2>
   {% for car, ccfg in car_rows %}
   <div class="card p-6">
     <form method="post" action="/settings/car/{{ car.id }}" class="space-y-4 text-sm">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
       <div class="flex flex-wrap items-center justify-between gap-2">
-        <div class="font-semibold text-white">{{ car.name or car.vin }} <span class="text-xs font-mono text-slate-400 ml-2">{{ car.vin }}</span></div>
-        <label class="flex items-center gap-2 text-xs text-slate-300">
+        <div class="font-semibold text-slate-900 dark:text-white">{{ car.name or car.vin }} <span class="text-xs font-mono text-slate-500 dark:text-slate-400 ml-2">{{ car.vin }}</span></div>
+        <label class="flex items-center gap-2 text-xs text-slate-700 dark:text-slate-300">
           <input type="checkbox" name="enabled" value="1" {% if ccfg.enabled %}checked{% endif %} />
           <span>{{ t('settings.logging_enabled') }}</span>
         </label>
       </div>
       <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
         <div>
-          <label class="block text-xs text-slate-400 mb-1">{{ t('settings.car_name') }}</label>
-          <input name="name" value="{{ car.name or '' }}" class="w-full rounded-lg bg-slate-900 border border-slate-700 px-3 py-2 text-white" />
+          <label class="block text-xs text-slate-600 dark:text-slate-400 mb-1">{{ t('settings.car_name') }}</label>
+          <input name="name" value="{{ car.name or '' }}" class="w-full rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 px-3 py-2 text-slate-900 dark:text-white" />
         </div>
         <div>
-          <label class="block text-xs text-slate-400 mb-1">{{ t('settings.model_preset') }}</label>
-          <select name="preset_key" class="w-full rounded-lg bg-slate-900 border border-slate-700 px-2.5 py-2 text-white">
+          <label class="block text-xs text-slate-600 dark:text-slate-400 mb-1">{{ t('settings.model_preset') }}</label>
+          <select name="preset_key" class="w-full rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 px-2.5 py-2 text-slate-900 dark:text-white">
             {% for pkey, p in presets.items() %}
             <option value="{{ pkey }}" {% if ccfg.preset_key == pkey %}selected{% endif %}>{{ p.label }}</option>
             {% endfor %}
           </select>
         </div>
         <div class="flex items-end">
-          <label class="flex items-center gap-2 text-xs text-amber-300 pb-2">
+          <label class="flex items-center gap-2 text-xs text-amber-700 dark:text-amber-300 pb-2">
             <input type="checkbox" name="apply_preset" value="1" />
             <span>{{ t('settings.apply_preset') }}</span>
           </label>
@@ -123,43 +123,43 @@
       </div>
       <div class="grid grid-cols-2 sm:grid-cols-6 gap-3">
         <div>
-          <label class="block text-xs text-slate-400 mb-1">{{ t('settings.usable_kwh') }}</label>
-          <input name="usable_kwh_new" value="{{ ccfg.usable_kwh_new or '94.00' }}" class="w-full rounded bg-slate-900 border border-slate-700 px-2.5 py-1.5 text-white" />
+          <label class="block text-xs text-slate-600 dark:text-slate-400 mb-1">{{ t('settings.usable_kwh') }}</label>
+          <input name="usable_kwh_new" value="{{ ccfg.usable_kwh_new or '94.00' }}" class="w-full rounded bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 px-2.5 py-1.5 text-slate-900 dark:text-white" />
         </div>
         <div>
-          <label class="block text-xs text-slate-400 mb-1">{{ t('settings.max_dc_kw') }}</label>
-          <input name="max_dc_charge_kw" type="number" value="{{ ccfg.max_dc_charge_kw }}" class="w-full rounded bg-slate-900 border border-slate-700 px-2.5 py-1.5 text-white" />
+          <label class="block text-xs text-slate-600 dark:text-slate-400 mb-1">{{ t('settings.max_dc_kw') }}</label>
+          <input name="max_dc_charge_kw" type="number" value="{{ ccfg.max_dc_charge_kw }}" class="w-full rounded bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 px-2.5 py-1.5 text-slate-900 dark:text-white" />
         </div>
         <div>
-          <label class="block text-xs text-slate-400 mb-1">{{ t('settings.max_ac_kw') }}</label>
-          <input name="max_ac_charge_kw" type="number" value="{{ ccfg.max_ac_charge_kw }}" class="w-full rounded bg-slate-900 border border-slate-700 px-2.5 py-1.5 text-white" />
+          <label class="block text-xs text-slate-600 dark:text-slate-400 mb-1">{{ t('settings.max_ac_kw') }}</label>
+          <input name="max_ac_charge_kw" type="number" value="{{ ccfg.max_ac_charge_kw }}" class="w-full rounded bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 px-2.5 py-1.5 text-slate-900 dark:text-white" />
         </div>
         <div>
-          <label class="block text-xs text-slate-400 mb-1">{{ t('settings.poll_active_s') }}</label>
-          <input name="poll_active_s" type="number" value="{{ ccfg.poll_active_s }}" class="w-full rounded bg-slate-900 border border-slate-700 px-2.5 py-1.5 text-white" />
+          <label class="block text-xs text-slate-600 dark:text-slate-400 mb-1">{{ t('settings.poll_active_s') }}</label>
+          <input name="poll_active_s" type="number" value="{{ ccfg.poll_active_s }}" class="w-full rounded bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 px-2.5 py-1.5 text-slate-900 dark:text-white" />
         </div>
         <div>
-          <label class="block text-xs text-slate-400 mb-1">{{ t('settings.poll_online_s') }}</label>
-          <input name="poll_online_s" type="number" value="{{ ccfg.poll_online_s }}" class="w-full rounded bg-slate-900 border border-slate-700 px-2.5 py-1.5 text-white" />
+          <label class="block text-xs text-slate-600 dark:text-slate-400 mb-1">{{ t('settings.poll_online_s') }}</label>
+          <input name="poll_online_s" type="number" value="{{ ccfg.poll_online_s }}" class="w-full rounded bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 px-2.5 py-1.5 text-slate-900 dark:text-white" />
         </div>
         <div>
-          <label class="block text-xs text-slate-400 mb-1">{{ t('settings.poll_asleep_s') }}</label>
-          <input name="poll_asleep_s" type="number" value="{{ ccfg.poll_asleep_s }}" class="w-full rounded bg-slate-900 border border-slate-700 px-2.5 py-1.5 text-white" />
+          <label class="block text-xs text-slate-600 dark:text-slate-400 mb-1">{{ t('settings.poll_asleep_s') }}</label>
+          <input name="poll_asleep_s" type="number" value="{{ ccfg.poll_asleep_s }}" class="w-full rounded bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 px-2.5 py-1.5 text-slate-900 dark:text-white" />
         </div>
       </div>
       <div class="grid grid-cols-2 sm:grid-cols-3 gap-3 items-center">
         <div>
-          <label class="block text-xs text-slate-400 mb-1">{{ t('settings.drive_side') }}</label>
-          <select name="drive_side" class="w-full rounded bg-slate-900 border border-slate-700 px-2.5 py-1.5 text-white">
+          <label class="block text-xs text-slate-600 dark:text-slate-400 mb-1">{{ t('settings.drive_side') }}</label>
+          <select name="drive_side" class="w-full rounded bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 px-2.5 py-1.5 text-slate-900 dark:text-white">
             <option value="lhd" {% if ccfg.drive_side == 'lhd' %}selected{% endif %}>{{ t('settings.drive_side_lhd') }}</option>
             <option value="rhd" {% if ccfg.drive_side == 'rhd' %}selected{% endif %}>{{ t('settings.drive_side_rhd') }}</option>
           </select>
         </div>
         <div>
-          <label class="block text-xs text-slate-400 mb-1">{{ t('settings.suspend_after_idle') }}</label>
-          <input name="suspend_after_idle_min" type="number" value="{{ ccfg.suspend_after_idle_min }}" class="w-full rounded bg-slate-900 border border-slate-700 px-2.5 py-1.5 text-white" />
+          <label class="block text-xs text-slate-600 dark:text-slate-400 mb-1">{{ t('settings.suspend_after_idle') }}</label>
+          <input name="suspend_after_idle_min" type="number" value="{{ ccfg.suspend_after_idle_min }}" class="w-full rounded bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 px-2.5 py-1.5 text-slate-900 dark:text-white" />
         </div>
-        <label class="flex items-center gap-2 text-xs text-slate-300 pt-4">
+        <label class="flex items-center gap-2 text-xs text-slate-700 dark:text-slate-300 pt-4">
           <input type="checkbox" name="lfp_battery" value="1" {% if ccfg.lfp_battery %}checked{% endif %} />
           <span>{{ t('settings.lfp_battery') }}</span>
         </label>
@@ -173,29 +173,29 @@
 
 <div class="mt-6 card p-6 space-y-5">
   <div>
-    <h2 class="text-xl font-semibold text-white">{{ t('backup.heading') }}</h2>
-    <p class="text-xs text-slate-400 mt-1">
-      {{ t('backup.subtitle_prefix') }} (<span class="font-mono text-slate-300">.zeekrmate.jsonl.gz</span>) {{ t('backup.subtitle_middle') }} <span class="font-mono text-slate-300">/tmp</span>.
+    <h2 class="text-xl font-semibold text-slate-900 dark:text-white">{{ t('backup.heading') }}</h2>
+    <p class="text-xs text-slate-600 dark:text-slate-400 mt-1">
+      {{ t('backup.subtitle_prefix') }} (<span class="font-mono text-slate-700 dark:text-slate-300">.zeekrmate.jsonl.gz</span>) {{ t('backup.subtitle_middle') }} <span class="font-mono text-slate-700 dark:text-slate-300">/tmp</span>.
     </p>
   </div>
 
   <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 text-sm">
-    <form method="post" action="/settings/backup/export" class="rounded-xl bg-slate-900/60 border border-slate-800 p-4 space-y-3">
+    <form method="post" action="/settings/backup/export" class="rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800 p-4 space-y-3">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
-      <h3 class="font-semibold text-white">{{ t('backup.export_heading') }}</h3>
+      <h3 class="font-semibold text-slate-900 dark:text-white">{{ t('backup.export_heading') }}</h3>
       <div>
-        <label class="block text-xs text-slate-400 mb-1">{{ t('backup.secrets_protection') }}</label>
-        <select id="export-secrets-mode" name="secrets_mode" class="w-full rounded-lg bg-slate-900 border border-slate-700 px-3 py-2 text-white">
+        <label class="block text-xs text-slate-600 dark:text-slate-400 mb-1">{{ t('backup.secrets_protection') }}</label>
+        <select id="export-secrets-mode" name="secrets_mode" class="w-full rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 px-3 py-2 text-slate-900 dark:text-white">
           <option value="passphrase" selected>{{ t('backup.mode_passphrase') }}</option>
           <option value="raw">{{ t('backup.mode_raw') }}</option>
           <option value="none">{{ t('backup.mode_none') }}</option>
         </select>
       </div>
       <div id="export-passphrase-wrap">
-        <label class="block text-xs text-slate-400 mb-1">{{ t('backup.export_passphrase_label') }}</label>
-        <input id="export-passphrase" name="passphrase" type="password" minlength="8" autocomplete="new-password" placeholder="{{ t('backup.export_passphrase_placeholder') }}" class="w-full rounded-lg bg-slate-900 border border-slate-700 px-3 py-2 text-white" />
+        <label class="block text-xs text-slate-600 dark:text-slate-400 mb-1">{{ t('backup.export_passphrase_label') }}</label>
+        <input id="export-passphrase" name="passphrase" type="password" minlength="8" autocomplete="new-password" placeholder="{{ t('backup.export_passphrase_placeholder') }}" class="w-full rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 px-3 py-2 text-slate-900 dark:text-white" />
       </div>
-      <label class="flex items-center gap-2 text-xs text-slate-300">
+      <label class="flex items-center gap-2 text-xs text-slate-700 dark:text-slate-300">
         <input type="checkbox" name="include_web_users" value="1" />
         <span>{{ t('backup.export_include_web_users') }}</span>
       </label>
@@ -204,24 +204,24 @@
       </button>
     </form>
 
-    <div class="rounded-xl bg-slate-900/60 border border-slate-800 p-4 space-y-3">
-      <h3 class="font-semibold text-white">{{ t('backup.restore_heading') }}</h3>
-      <p class="text-xs text-amber-300/90">
+    <div class="rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800 p-4 space-y-3">
+      <h3 class="font-semibold text-slate-900 dark:text-white">{{ t('backup.restore_heading') }}</h3>
+      <p class="text-xs text-amber-700 dark:text-amber-300/90">
         {{ t('backup.restore_warning') }}
       </p>
       <div>
-        <label class="block text-xs text-slate-400 mb-1">{{ t('backup.restore_file_label', max_mb=backup_max_compressed_mb) }}</label>
-        <input id="import-backup-file" type="file" accept=".gz,.jsonl.gz,application/gzip" class="w-full text-xs text-slate-300 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:bg-slate-800 file:text-slate-200 hover:file:bg-slate-700" />
+        <label class="block text-xs text-slate-600 dark:text-slate-400 mb-1">{{ t('backup.restore_file_label', max_mb=backup_max_compressed_mb) }}</label>
+        <input id="import-backup-file" type="file" accept=".gz,.jsonl.gz,application/gzip" class="w-full text-xs text-slate-600 dark:text-slate-300 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:bg-slate-200 file:text-slate-800 hover:file:bg-slate-300 dark:file:bg-slate-800 dark:file:text-slate-200 dark:hover:file:bg-slate-700" />
       </div>
       <div>
-        <label class="block text-xs text-slate-400 mb-1">{{ t('backup.restore_passphrase_label') }}</label>
-        <input id="import-backup-passphrase" type="password" autocomplete="off" placeholder="{{ t('backup.restore_passphrase_placeholder') }}" class="w-full rounded-lg bg-slate-900 border border-slate-700 px-3 py-2 text-white" />
+        <label class="block text-xs text-slate-600 dark:text-slate-400 mb-1">{{ t('backup.restore_passphrase_label') }}</label>
+        <input id="import-backup-passphrase" type="password" autocomplete="off" placeholder="{{ t('backup.restore_passphrase_placeholder') }}" class="w-full rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 px-3 py-2 text-slate-900 dark:text-white" />
       </div>
-      <label class="flex items-center gap-2 text-xs text-slate-300">
+      <label class="flex items-center gap-2 text-xs text-slate-700 dark:text-slate-300">
         <input id="import-include-web-users" type="checkbox" />
         <span>{{ t('backup.restore_include_web_users') }}</span>
       </label>
-      <label class="flex items-center gap-2 text-xs text-rose-300">
+      <label class="flex items-center gap-2 text-xs text-rose-700 dark:text-rose-300">
         <input id="import-confirm-replace" type="checkbox" />
         <span>{{ t('backup.restore_confirm_replace') }}</span>
       </label>
@@ -229,7 +229,7 @@
         <button id="import-backup-btn" type="button" class="px-4 py-2 rounded-lg bg-rose-600 hover:bg-rose-500 disabled:opacity-50 text-white font-semibold">
           {{ t('backup.restore_button') }}
         </button>
-        <span id="import-backup-status" class="text-xs text-slate-300"></span>
+        <span id="import-backup-status" class="text-xs text-slate-600 dark:text-slate-300"></span>
       </div>
     </div>
   </div>
@@ -278,17 +278,17 @@
       const file = fileEl?.files?.[0];
       if (!file) {
         statusEl.textContent = I18N.selectFile;
-        statusEl.className = "text-xs text-amber-300";
+        statusEl.className = "text-xs text-amber-700 dark:text-amber-300";
         return;
       }
       if (!confirmEl?.checked) {
         statusEl.textContent = I18N.confirmRequired;
-        statusEl.className = "text-xs text-amber-300";
+        statusEl.className = "text-xs text-amber-700 dark:text-amber-300";
         return;
       }
       btnEl.disabled = true;
       statusEl.textContent = I18N.uploading;
-      statusEl.className = "text-xs text-slate-300";
+      statusEl.className = "text-xs text-slate-600 dark:text-slate-300";
       try {
         const headers = {
           "Content-Type": "application/gzip",
@@ -307,7 +307,7 @@
         const data = await resp.json().catch(() => ({}));
         if (!resp.ok) {
           statusEl.textContent = data.error || (I18N.httpError + resp.status);
-          statusEl.className = "text-xs text-rose-300";
+          statusEl.className = "text-xs text-rose-700 dark:text-rose-300";
           return;
         }
         const counts = data.restored_counts || {};
@@ -316,11 +316,11 @@
           .replace("{drives}", String(counts.drives || 0))
           .replace("{charges}", String(counts.charging_processes || 0))
           .replace("{positions}", String(counts.positions || 0));
-        statusEl.className = "text-xs text-emerald-300";
+        statusEl.className = "text-xs text-emerald-700 dark:text-emerald-300";
         setTimeout(() => window.location.replace("/settings?message=" + encodeURIComponent(I18N.restoredBanner)), 1200);
       } catch (err) {
         statusEl.textContent = I18N.networkError + err;
-        statusEl.className = "text-xs text-rose-300";
+        statusEl.className = "text-xs text-rose-700 dark:text-rose-300";
       } finally {
         btnEl.disabled = false;
       }

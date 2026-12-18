@@ -3,15 +3,15 @@
 {% block content %}
 <div class="flex flex-wrap items-center justify-between gap-3 mb-6">
   <div>
-    <h1 class="text-2xl font-semibold text-white">{{ t('geofences.list_heading') }}</h1>
-    <p class="text-sm text-slate-400">{{ t('geofences.list_subtitle') }}</p>
+    <h1 class="text-2xl font-semibold text-slate-900 dark:text-white">{{ t('geofences.list_heading') }}</h1>
+    <p class="text-sm text-slate-600 dark:text-slate-400">{{ t('geofences.list_subtitle') }}</p>
   </div>
   <a href="/geo-fences/new" class="px-4 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-sm font-semibold">{{ t('geofences.new_button') }}</a>
 </div>
 
 <div class="card overflow-x-auto">
   <table class="w-full text-left text-sm">
-    <thead class="bg-slate-900/80 text-xs uppercase text-slate-400">
+    <thead class="bg-slate-100 dark:bg-slate-900/80 text-xs uppercase text-slate-600 dark:text-slate-400">
       <tr>
         <th class="px-4 py-3">{{ t('geofences.col_name') }}</th>
         <th class="px-4 py-3">{{ t('geofences.col_coordinates') }}</th>
@@ -20,11 +20,11 @@
         <th class="px-4 py-3 text-right">{{ t('geofences.col_actions') }}</th>
       </tr>
     </thead>
-    <tbody class="divide-y divide-slate-800">
+    <tbody class="divide-y divide-slate-200 dark:divide-slate-800">
       {% for gf in geofences %}
       <tr>
-        <td class="px-4 py-3 font-medium text-white">{{ gf.name }}</td>
-        <td class="px-4 py-3 font-mono text-xs text-slate-400">{{ gf.latitude }}, {{ gf.longitude }}</td>
+        <td class="px-4 py-3 font-medium text-slate-900 dark:text-white">{{ gf.name }}</td>
+        <td class="px-4 py-3 font-mono text-xs text-slate-600 dark:text-slate-400">{{ gf.latitude }}, {{ gf.longitude }}</td>
         <td class="px-4 py-3">{{ gf.radius }} m</td>
         <td class="px-4 py-3">
           {% if gf.cost_per_unit is not none %}
@@ -35,15 +35,15 @@
           {% endif %}
         </td>
         <td class="px-4 py-3 text-right space-x-2">
-          <a href="/geo-fences/{{ gf.id }}/edit" class="text-amber-300 hover:underline">{{ t('common.edit') }}</a>
+          <a href="/geo-fences/{{ gf.id }}/edit" class="text-amber-600 dark:text-amber-300 hover:underline">{{ t('common.edit') }}</a>
           <form method="post" action="/geo-fences/{{ gf.id }}/delete" class="inline">
             <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
-            <button class="text-rose-400 hover:underline">{{ t('common.delete') }}</button>
+            <button class="text-rose-600 dark:text-rose-400 hover:underline">{{ t('common.delete') }}</button>
           </form>
         </td>
       </tr>
       {% else %}
-      <tr><td colspan="5" class="px-4 py-8 text-center text-slate-400">{{ t('geofences.empty') }}</td></tr>
+      <tr><td colspan="5" class="px-4 py-8 text-center text-slate-500 dark:text-slate-400">{{ t('geofences.empty') }}</td></tr>
       {% endfor %}
     </tbody>
   </table>

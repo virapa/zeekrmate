@@ -44,7 +44,7 @@ dev = [
 where = ["src"]
 
 [tool.setuptools.package-data]
-zeekrmate = ["web/templates/**/*.html", "i18n/locales/*.json"]
+zeekrmate = ["web/templates/**/*.html", "web/static/*", "i18n/locales/*.json"]
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"

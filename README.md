@@ -1,181 +1,187 @@
+<p align="center">
+  <img src="docs/assets/zeekrmate-logo.jpg" alt="ZeekrMate" width="240" />
+</p>
+
 # ZeekrMate
+
+🌐 **English** | [Español](README.es.md)
 
 Self-hosted data logger, historical analytics, and Home Assistant MQTT bridge for **Zeekr** electric vehicles — inspired by [TeslaMate](https://github.com/teslamate-org/teslamate) and powered by [`zeekr_ev_api`](https://github.com/Fryyyyy/zeekr_ev_api).
 
-## Características principales
+## Key Features
 
-- **Logger pasivo no intrusivo:** Máquina de estados adaptativa (`asleep`, `online`, `driving`, `charging`, `offline`) que respeta el sueño profundo del vehículo sin enviar comandos de wake-up.
-- **Ingesta híbrida (Polling + Journey Log):** Combina telemetría en vivo con reconciliación y backfill automático de los últimos 30 días usando `get_journey_log` y `get_trip_trackpoints` (consumo oficial, regeneración en Wh y rutas GPS completas).
-- **Optimizado para arquitectura 400V y 800V (Zeekr 7X Long Range / AWD / Standard, 001, X):**
-  - Detección inteligente AC (monofásica / trifásica europea 400 V hasta 22 kW) vs. DC rápida (hasta 400+ kW en 800 V).
-  - Integración trapezoidal de energía cargada (`kWh`) contrastada con $\Delta\text{SOC} \times \text{capacidad útil}$.
-  - Seguimiento de autonomía proyectada al 100%, voltaje de batería auxiliar 12V y presiones/temperaturas TPMS.
-- **Web UI de administración (`:4000`):** Onboarding de cuenta y secretos APK, tarjetas en vivo, geocercas interactivas en mapa Leaflet con tarifas en `€` (y recálculo retroactivo), edición manual de costes y ajustes por vehículo.
-- **Dashboards Grafana pre-provisionados (`:3000`):** 15 dashboards listos desde el primer arranque (`Overview`, `Drives`, `Charges`, `Battery Health`, `Projected Range`, `Efficiency`, `States`, `Vampire Drain & 12V`, etc.).
-- **MQTT + Home Assistant Auto-Discovery:** Actúa como fuente única de verdad frente a la nube de Zeekr para evitar conflictos de sesión única con la app oficial o `zeekr_homeassistant`.
+- **Passive, non-intrusive logger:** Adaptive state machine (`asleep`, `online`, `driving`, `charging`, `offline`) that respects deep vehicle sleep without sending wake-up commands.
+- **Hybrid ingestion (Polling + Journey Log):** Combines live vehicle telemetry with automatic 30-day reconciliation and backfill via `get_journey_log` and `get_trip_trackpoints` (official consumption, regeneration Wh, and full GPS tracks when permitted by the account).
+- **Tuned for 400V & 800V architectures (Zeekr 7X & 7GT — Core RWD / Long Range RWD / Privilege AWD, 001, X):**
+  - Accurate AC (single-phase / European 3-phase 400V up to 22 kW) vs. ultra-fast DC detection (up to 400–480 kW at 800V).
+  - Trapezoidal energy integration (`kWh`) cross-checked against $\Delta\text{SOC} \times \text{usable capacity}$.
+  - Tracking of 100% projected range, ideal WLTP range, 12V auxiliary battery voltage, and per-wheel TPMS pressures/temperatures.
+- **Multilingual Admin Web UI (`:4000`, `en` / `es`):** Account and APK secret onboarding, live vehicle cards, interactive Leaflet geofences with configurable currency tariffs (and retroactive recalculation), manual charge cost overrides, per-vehicle presets, language selector (`GlobalSettings.language` + browser detection on `/setup` and `/login`), and portable backup/restore.
+- **Pre-provisioned Grafana dashboards (`:3000`):** 15 dashboards ready out of the box (`Overview`, `Drives`, `Charges`, `Battery Health`, `Projected Range`, `Efficiency`, `States`, `Vampire Drain & 12V`, etc.).
+- **MQTT + Home Assistant Auto-Discovery:** Acts as a single source of truth against the Zeekr cloud to avoid single-session conflicts with the official mobile app or `zeekr_homeassistant`.
 
 ---
 
-## Despliegue rápido en producción (GHCR — sin clonar repositorio)
+## Quick Production Deployment (GHCR — no git clone required)
 
-Las imágenes multi-arquitectura (`linux/amd64` y `linux/arm64`) se publican automáticamente en **GitHub Container Registry**:
+Multi-architecture container images (`linux/amd64` and `linux/arm64`) are published automatically to **GitHub Container Registry**:
 - `ghcr.io/virapa/zeekrmate`
 - `ghcr.io/virapa/zeekrmate-grafana`
 
-1. Descarga [`docker-compose.yml`](docker-compose.yml) y [`.env.example`](.env.example) desde la última [GitHub Release](https://github.com/virapa/zeekrmate/releases).
-2. Renombra `.env.example` a `.env` y define claves aleatorias fuertes para `ENCRYPTION_KEY` ($\ge 16$ caracteres), `DATABASE_PASS` y `GRAFANA_ADMIN_PASSWORD`.
-3. Arranca todo el stack:
+1. Download [`docker-compose.yml`](docker-compose.yml) and [`.env.example`](.env.example) from the latest [GitHub Release](https://github.com/virapa/zeekrmate/releases).
+2. Rename `.env.example` to `.env` and set strong random values for `ENCRYPTION_KEY` ($\ge 16$ characters), `DATABASE_PASS`, and `GRAFANA_ADMIN_PASSWORD`.
+3. Start the stack:
 
 ```bash
 docker compose up -d
 ```
 
-4. Abre:
+4. Open:
    - **ZeekrMate Web UI:** `http://localhost:4000`
-   - **Grafana:** `http://localhost:3000` (usuario `GRAFANA_ADMIN_USER` y contraseña `GRAFANA_ADMIN_PASSWORD` definidos en `.env`)
-   - *(Por defecto `docker-compose.yml` publica los puertos en `127.0.0.1`; si accedes desde otro equipo de tu LAN o Tailscale sin proxy inverso local, ajusta `BIND_ADDR=0.0.0.0` en `.env`.)*
+   - **Grafana:** `http://localhost:3000` (using `GRAFANA_ADMIN_USER` and `GRAFANA_ADMIN_PASSWORD` from `.env`)
+   - *(By default `docker-compose.yml` binds ports to `127.0.0.1`; if connecting from another LAN host or Tailscale without a local reverse proxy, set `BIND_ADDR=0.0.0.0` in `.env`.)*
 
 ---
 
-## Configuración de cuenta Zeekr y secretos APK
+## Zeekr Account & APK Secrets Setup
 
 > [!WARNING]
-> **Usa una cuenta secundaria compartida:** La API de Zeekr invalida otras sesiones activas cuando el mismo usuario inicia sesión desde dos clientes. Crea una cuenta secundaria en la app de Zeekr, comparte tu vehículo con ella y usa esa cuenta en ZeekrMate.
+> **Use a shared secondary account:** The Zeekr cloud API invalidates other active sessions whenever the same user logs in from two clients. Create a secondary account in the official Zeekr app, share your vehicle with it, and configure that secondary account in ZeekrMate.
 
-Para autenticarse con la nube regional de Zeekr (`EU`, `SEA`, `LA`, `UAE`), `zeekr_ev_api` necesita las claves criptográficas extraídas del APK oficial (por ejemplo con [`zeekr_key_extractor`](https://github.com/wysie/zeekr_key_extractor)):
+To authenticate against Zeekr's regional cloud (`EU`, `SEA`, `LA`, `UAE`), `zeekr_ev_api` requires the cryptographic keys extracted from the official APK (for example using [`zeekr_key_extractor`](https://github.com/wysie/zeekr_key_extractor)):
 - `hmac_access_key`
 - `hmac_secret_key`
 - `password_public_key`
 - `vin_key`
 - `vin_iv`
 
-Puedes subir el archivo `zeekr_secrets.json`, pegar el JSON o rellenar los campos directamente desde `http://localhost:4000/accounts`. Las credenciales y tokens de sesión se guardan cifrados en PostgreSQL con `Fernet` (`PBKDF2-HMAC-SHA256` derivado de `ENCRYPTION_KEY`).
+You can upload `zeekr_secrets.json`, paste the JSON payload, or enter individual fields at `http://localhost:4000/accounts`. Passwords, APK secrets, and session tokens are stored encrypted in PostgreSQL using `Fernet` (`PBKDF2-HMAC-SHA256` derived from `ENCRYPTION_KEY`).
 
 ---
 
-## Integración MQTT con Home Assistant (¿hace falta el contenedor Mosquitto?)
+## Home Assistant MQTT Integration (Do I need the Mosquitto container?)
 
-El contenedor `mosquitto` incluido en `docker-compose.yml` es **opcional** en producción. Sirve únicamente como broker MQTT para enviar la telemetría del vehículo (`zeekrmate/cars/<id>/*`) y las entidades de **Home Assistant Auto-Discovery** (`homeassistant/...`).
+The bundled `mosquitto` service in `docker-compose.yml` is **optional** in production. It acts solely as an MQTT broker for vehicle telemetry (`zeekrmate/cars/<id>/*`) and **Home Assistant Auto-Discovery** entities (`homeassistant/...`).
 
-Elige según tu infraestructura:
+Choose the setup that fits your environment:
 
-1. **Ya usas Home Assistant con su add-on *Mosquitto broker* (o un MQTT externo) *(recomendado)*:**
-   * No hace falta levantar otro Mosquitto. Configura en `.env` los datos de tu broker existente:
+1. **You already run Home Assistant with the *Mosquitto broker* add-on (or an external MQTT broker) *(recommended)*:**
+   * No need for a second broker. Point `.env` to your existing broker:
      ```env
      MQTT_ENABLED=true
-     MQTT_HOST=192.168.1.50   # IP o hostname de tu Home Assistant / broker MQTT
+     MQTT_HOST=192.168.1.50   # IP or hostname of your Home Assistant / MQTT broker
      MQTT_PORT=1883
-     MQTT_USERNAME=tu_usuario_mqtt
-     MQTT_PASSWORD=tu_password_mqtt
+     MQTT_USERNAME=your_mqtt_user
+     MQTT_PASSWORD=your_mqtt_password
      ```
-   * Elimina el servicio `mosquitto` de `docker-compose.yml` (o levanta solo el resto: `docker compose up -d zeekrmate database grafana`).
-2. **No vas a usar MQTT** (solo quieres ZeekrMate + Grafana, o en HA usas otra cuenta/integración distinta):
-   * Define `MQTT_ENABLED=false` en `.env` y omite el contenedor `mosquitto`.
-3. **No tienes ningún broker MQTT previo y quieres Auto-Discovery en HA:**
-   * Mantén el servicio `mosquitto` incluido (`MQTT_HOST=mosquitto`), configurando autenticación si otros equipos de la LAN acceden a él y sin exponer el puerto `1883` a internet.
+   * Remove `mosquitto` from `docker-compose.yml` (or start only the remaining services: `docker compose up -d zeekrmate database grafana`).
+2. **You don't need MQTT** (you only want ZeekrMate + Grafana, or use another integration in HA):
+   * Set `MQTT_ENABLED=false` in `.env` and omit the `mosquitto` container.
+3. **You don't have an MQTT broker yet and want Home Assistant Auto-Discovery:**
+   * Keep the bundled `mosquitto` service (`MQTT_HOST=mosquitto`), enabling authentication if accessible over your LAN and never exposing port `1883` to the public internet.
 
 ---
 
-## Seguridad y acceso remoto
+## Security & Remote Access
 
 > [!CAUTION]
-> **No expongas ZeekrMate directamente sin HTTPS.** Aunque ZeekrMate ahora incluye **autenticación integrada** en la interfaz web (`:4000`), si publicas el servicio en internet sin TLS las contraseñas y cookies viajarían sin cifrar, y **Grafana (`:3000`)** mantiene su propia autenticación independiente.
+> **Never expose ZeekrMate directly without HTTPS.** Although ZeekrMate ships with built-in authentication on the Web UI (`:4000`), exposing it over plain HTTP sends passwords and session cookies unencrypted, and **Grafana (`:3000`)** manages its own independent authentication.
 
-### Autenticación integrada (modo mixto)
+### Built-in Authentication (Mixed Mode)
 
-Por defecto (`WEB_AUTH_ENABLED=true`), toda la Web UI y las rutas `/api/v1/*` requieren autenticación (únicamente `/healthz`, `/api/ping`, `/api/healthz` y `/api/readyz` permanecen públicos):
+By default (`WEB_AUTH_ENABLED=true`), the entire Web UI and `/api/v1/*` routes require authentication (only `/healthz`, `/api/ping`, `/api/healthz`, and `/api/readyz` remain public):
 
-* **Primer arranque (`/setup`):** si no defines `WEB_AUTH_*` en `.env`, al abrir `http://localhost:4000` se mostrará `/setup` para crear la cuenta administradora (almacenada con **PBKDF2-HMAC-SHA256**, 600.000 iteraciones y sal aleatoria por usuario). Una vez creada, `/setup` queda bloqueado.
-* **Por variables de entorno (`.env`):** si defines `WEB_AUTH_USERNAME` junto con `WEB_AUTH_PASSWORD` o `WEB_AUTH_PASSWORD_HASH`, ZeekrMate valida directamente contra esos valores y desactiva `/setup`.
-* **API JSON (`/api/v1/*`):** acepta la cookie de sesión o `Authorization: Bearer <API_TOKEN>` (recomendado $\ge 32$ caracteres), con limitación de intentos fallidos por IP (`429 Retry-After`).
-* **Protección adicional:** arranque bloqueado si `ENCRYPTION_KEY` es débil o por defecto, cookies `HttpOnly` + `SameSite=Lax` (`Secure` y `Strict-Transport-Security` automáticos cuando `BASE_URL` usa `https://` o tras proxy inverso con `TRUSTED_PROXY_HOPS` + `X-Forwarded-Proto: https`), revocación inmediata de sesión en `/logout` (tanto en modo BD como `WEB_AUTH_*`), protección CSRF en métodos no seguros, cabeceras `Content-Security-Policy` + SRI en activos CDN y contenedor endurecido (`read_only: true`, `cap_drop: [ALL]`, `no-new-privileges`).
-* Si ya proteges todo el acceso por VPN o `ForwardAuth` y quieres desactivarlo, configura `WEB_AUTH_ENABLED=false`.
+* **First boot (`/setup`):** if `WEB_AUTH_*` is not set in `.env`, opening `http://localhost:4000` redirects to `/setup` to create the local administrator account (hashed with **PBKDF2-HMAC-SHA256**, 600,000 iterations and per-user random salt). Once created, `/setup` is locked.
+* **Environment variables (`.env`):** setting `WEB_AUTH_USERNAME` together with `WEB_AUTH_PASSWORD` or `WEB_AUTH_PASSWORD_HASH` validates directly against `.env` and disables `/setup`.
+* **JSON API (`/api/v1/*`):** accepts a valid browser session cookie or `Authorization: Bearer <API_TOKEN>` ($\ge 32$ characters recommended), with per-IP failed-attempt rate limiting (`429 Retry-After`).
+* **Hardening:** startup refuses weak/default `ENCRYPTION_KEY` values, cookies enforce `HttpOnly` + `SameSite=Lax` (plus `Secure` and `Strict-Transport-Security` when `BASE_URL` uses `https://` or behind a trusted proxy with `TRUSTED_PROXY_HOPS` and `X-Forwarded-Proto: https`), immediate token revocation on `/logout` (both DB and `WEB_AUTH_*` modes), CSRF protection on unsafe HTTP methods, `Content-Security-Policy` + SRI on CDN assets, and a hardened runtime container (`read_only: true`, `cap_drop: [ALL]`, `no-new-privileges`).
+* If access is already protected by a private VPN or `ForwardAuth` and you wish to disable built-in login, set `WEB_AUTH_ENABLED=false`.
 
-### Recomendaciones mínimas de despliegue
+### Minimum Deployment Recommendations
 
-1. **Acceso remoto mediante VPN privada (recomendado):**
-   Usa **Tailscale**, **WireGuard** o **ZeroTier** para acceder desde fuera de casa sin abrir puertos en el router.
-2. **Si necesitas publicar la web por dominio, usa proxy inverso + HTTPS + autenticación:**
-   * Por defecto `docker-compose.yml` ya restringe los puertos publicados a `127.0.0.1` (`BIND_ADDR=127.0.0.1` y `MQTT_BIND_ADDR=127.0.0.1`) para que solo el proxy local pueda alcanzarlos. Configura `TRUSTED_PROXY_HOPS=1` (o el número de proxies delante) para respetar `X-Forwarded-For` y `X-Forwarded-Proto: https`.
-   * No publiques `5432` (PostgreSQL) ni `1883` (Mosquitto) fuera de la red local/Docker.
-   * Coloca delante **Traefik**, **Caddy**, **Nginx** o **Cloudflare Tunnel** con TLS (HTTPS) y una capa de autenticación:
-     * **HTTP Basic Auth** (`.htpasswd` en Traefik/Nginx o `basic_auth` en Caddy).
-     * **SSO + MFA (`ForwardAuth`)** con **Authelia**, **Authentik**, **OAuth2-Proxy** o **Cloudflare Access**.
-3. **Cambia siempre las credenciales por defecto en `.env`:**
-   * Define claves fuertes y únicas para `ENCRYPTION_KEY` y `DATABASE_PASS`.
-   * Cambia `GRAFANA_ADMIN_USER` y `GRAFANA_ADMIN_PASSWORD` (no mantengas `admin` / `admin`).
+1. **Private VPN remote access *(recommended)*:**
+   Use **Tailscale**, **WireGuard**, or **ZeroTier** to reach your instance remotely without opening router ports.
+2. **If publishing via a public domain, use Reverse Proxy + HTTPS + Authentication:**
+   * `docker-compose.yml` restricts published ports to `127.0.0.1` (`BIND_ADDR=127.0.0.1`, `MQTT_BIND_ADDR=127.0.0.1`) so only a local reverse proxy can reach them. Set `TRUSTED_PROXY_HOPS=1` (or the hop count in front) to trust `X-Forwarded-For` and `X-Forwarded-Proto: https`.
+   * Never expose `5432` (PostgreSQL) or `1883` (Mosquitto) outside the local/Docker network.
+   * Place **Traefik**, **Caddy**, **Nginx**, or **Cloudflare Tunnel** in front with TLS (HTTPS) and an auth layer:
+     * **HTTP Basic Auth** (`.htpasswd` in Traefik/Nginx or `basic_auth` in Caddy).
+     * **SSO + MFA (`ForwardAuth`)** with **Authelia**, **Authentik**, **OAuth2-Proxy**, or **Cloudflare Access**.
+3. **Always rotate default credentials in `.env`:**
+   * Set strong unique values for `ENCRYPTION_KEY` and `DATABASE_PASS`.
+   * Change `GRAFANA_ADMIN_USER` and `GRAFANA_ADMIN_PASSWORD` (do not keep `admin` / `admin`).
 
 ---
 
-### Compatibilidad TeslaMateApi / App móvil (Mytess)
+### TeslaMateApi Compatibility / Mobile App (Mytess)
 
-ZeekrMate implementa los endpoints REST v1 compatibles con **TeslaMateApi** bajo `/api/v1/*` (con cabecera `API-Version: 1`) para conectar directamente clientes móviles como **Mytess (iOS)**:
+ZeekrMate exposes TeslaMateApi-compatible REST v1 endpoints under `/api/v1/*` (with `API-Version: 1`) so mobile clients such as **Mytess (iOS)** can connect directly:
 
-1. **Configura `API_TOKEN` en `.env`** con un token aleatorio de al menos 32 caracteres (`openssl rand -hex 32`) y reinicia el contenedor.
-2. **Conecta la app** apuntando a tu URL de ZeekrMate (recomendado vía Tailscale/WireGuard o proxy inverso HTTPS) e introduce ese `API_TOKEN`.
-3. **Endpoints compatibles:**
+1. **Set `API_TOKEN` in `.env`** to a random token of at least 32 characters (`openssl rand -hex 32`) and restart the container.
+2. **Connect the app** to your ZeekrMate URL (ideally over Tailscale/WireGuard or an HTTPS reverse proxy) using that `API_TOKEN`.
+3. **Supported endpoints:**
    * `/api/ping`, `/api/healthz`, `/api/readyz`
    * `/api/v1/globalsettings`, `/api/v1/cars`, `/api/v1/cars/{id}`
    * `/api/v1/cars/{id}/status`, `/api/v1/cars/{id}/battery-health`
-   * `/api/v1/cars/{id}/drives`, `/api/v1/cars/{id}/drives/{drive_id}` (con cálculo estimado de consumo $\Delta\text{SOC} \times \text{usable\_kwh\_new}$ si el trayecto en vivo no dispone de Journey Log)
+   * `/api/v1/cars/{id}/drives`, `/api/v1/cars/{id}/drives/{drive_id}` (with estimated $\Delta\text{SOC} \times \text{usable\_kwh\_new}$ consumption when Journey Log data is unavailable)
    * `/api/v1/cars/{id}/charges`, `/api/v1/cars/{id}/charges/current`, `/api/v1/cars/{id}/charges/{charge_id}`
-   * `/api/v1/cars/{id}/updates`, `/api/v1/cars/{id}/logging` y `PUT /api/v1/cars/{id}/logging/{suspend|resume}`
-4. **Modo estricto de solo lectura del vehículo:** las rutas `/api/v1/cars/{id}/command*` y `/wake_up` devuelven siempre `403 Forbidden` y no envían comandos remotos al coche.
+   * `/api/v1/cars/{id}/updates`, `/api/v1/cars/{id}/logging`, and `PUT /api/v1/cars/{id}/logging/{suspend|resume}`
+4. **Strict read-only vehicle mode:** `/api/v1/cars/{id}/command*` and `/wake_up` always return `403 Forbidden` and never dispatch remote commands to the vehicle.
 
 ---
 
-## Backups y Recuperación
+## Backups & Disaster Recovery
 
-Todo el histórico de telemetría, viajes, cargas, geocercas y cuentas de ZeekrMate reside en **PostgreSQL**, mientras que las credenciales guardadas en `zeekr_accounts` dependen de `ENCRYPTION_KEY` (`.env`). Los dashboards de Grafana vienen pre-provisionados en la imagen y Mosquitto solo almacena estado efímero.
+All vehicle telemetry history, drives, charging sessions, geofences, and Zeekr accounts live in **PostgreSQL**, while credentials stored in `zeekr_accounts` depend on `ENCRYPTION_KEY` (`.env`). Grafana dashboards are pre-provisioned in the image and Mosquitto holds only ephemeral state.
 
-### Opción 1: Exportación e Importación portable desde Web UI / CLI (`.zeekrmate.jsonl.gz`)
+### Option 1: Portable Web UI / CLI Export & Import (`.zeekrmate.jsonl.gz`)
 
-Desde **`Ajustes` (`/settings`) → Copia de Seguridad y Recuperación** puedes exportar o restaurar un backup comprimido por streaming (sin llenar el límite `/tmp` de 64 MB del contenedor endurecido):
+From **`Settings` (`/settings`) → Backup & Recovery**, you can stream-export or restore a compressed archive without overflowing the hardened container's 64 MB `/tmp` tmpfs:
 
-1. **Exportar con contraseña de respaldo *(recomendado para migrar entre servidores)*:** descifra tus credenciales Zeekr en memoria y las vuelve a cifrar con la contraseña del archivo. Así podrás restaurarlo incluso en otra instalación con una `ENCRYPTION_KEY` distinta.
-2. **Exportar manteniendo el cifrado actual (`raw`):** útil para copias automáticas si conservas la misma `ENCRYPTION_KEY` en `.env`.
-3. **Exportar sin secretos (`none`):** omite contraseñas/tokens de Zeekr para compartir o depurar datos manteniendo el histórico del vehículo.
+1. **Encrypt with backup passphrase *(recommended for cross-server migration)*:** decrypts Zeekr credentials in memory and re-encrypts them using the archive passphrase, letting you restore onto a machine with a different `ENCRYPTION_KEY`.
+2. **Keep current encryption (`raw`):** ideal for automated backups when keeping the same `ENCRYPTION_KEY` in `.env`.
+3. **Without secrets (`none`):** strips Zeekr passwords/tokens so telemetry history can be safely shared or debugged.
 
-Al restaurar desde la Web UI:
-- ZeekrMate detiene temporalmente el worker de polling, reemplaza todas las tablas en una **única transacción atómica** (preservando IDs para Grafana y apps móviles), reajusta las secuencias de PostgreSQL y vuelve a arrancar el polling.
-- Por defecto **conserva los usuarios administradores locales (`web_users`)** actuales salvo que marques explícitamente la casilla para sobrescribirlos.
+During a Web UI restore:
+- ZeekrMate pauses the polling worker, atomically replaces all tables inside a **single database transaction** (preserving IDs for Grafana and mobile apps), resets PostgreSQL sequences, and restarts polling cleanly.
+- By default, existing local **`web_users` are preserved** unless you explicitly check the option to overwrite them.
 
-También puedes automatizar este formato desde CLI dentro del contenedor:
+You can also automate exports/imports via CLI inside the container:
 
 ```bash
 docker compose exec -T zeekrmate python -m zeekrmate.backup export -o /tmp/backup.zeekrmate.jsonl.gz --secrets-mode raw
 ```
 
-### Opción 2: Copia nativa de PostgreSQL (`pg_dump` / `pg_restore` para cron)
+### Option 2: Native PostgreSQL Backup (`pg_dump` / `pg_restore` for cron)
 
-Para backups programados diarios en el servidor Docker, usa los scripts [`docker/backup-db.sh`](docker/backup-db.sh) y [`docker/restore-db.sh`](docker/restore-db.sh):
+For scheduled daily backups on your Docker host, use [`docker/backup-db.sh`](docker/backup-db.sh) and [`docker/restore-db.sh`](docker/restore-db.sh):
 
 ```bash
-# Crear copia comprimida en ./backups/ (retención por defecto: 14 días)
+# Create compressed custom-format dump in ./backups/ (default retention: 14 days)
 ./docker/backup-db.sh
 
-# Restaurar en esta u otra máquina (requiere conservar la misma ENCRYPTION_KEY en .env)
+# Restore on this or another host (requires the same ENCRYPTION_KEY in .env)
 ./docker/restore-db.sh backups/zeekrmate_zeekrmate_20261217-030000.dump
 ```
 
-En **Windows PowerShell**:
+On **Windows PowerShell**:
 
 ```powershell
-# Exportar dump de Postgres
+# Export PostgreSQL dump
 docker compose exec -T database pg_dump -U zeekrmate -d zeekrmate -Fc --no-owner --no-acl > zeekrmate_backup.dump
 
-# Restaurar parando previamente zeekrmate
+# Restore after stopping the zeekrmate container
 docker compose stop zeekrmate
 Get-Content -Encoding Byte -Raw zeekrmate_backup.dump | docker compose exec -T database pg_restore -U zeekrmate -d zeekrmate --clean --if-exists --no-owner --no-acl --exit-on-error
 docker compose start zeekrmate
 ```
 
 > [!IMPORTANT]
-> Si utilizas `pg_dump`/`pg_restore`, guarda siempre una copia segura de `.env` (especialmente **`ENCRYPTION_KEY`**). Sin esa clave no se podrán descifrar las cuentas Zeekr tras restaurar en otro equipo.
+> When using `pg_dump`/`pg_restore`, always keep a secure offline copy of `.env` (especially **`ENCRYPTION_KEY`**). Without it, stored Zeekr account credentials cannot be decrypted after restoring on another machine.
 
 ---
 
-## Desarrollo local
+## Local Development
 
 ```bash
 git clone -b dev https://github.com/virapa/zeekrmate.git
@@ -183,22 +189,22 @@ cd zeekrmate
 docker compose -f docker-compose.dev.yml up --build -d
 ```
 
-> En `docker-compose.dev.yml`, Grafana se expone por defecto en `http://localhost:3300` (`GRAFANA_PORT`) y PostgreSQL en `5432` para facilitar pruebas locales.
+> In `docker-compose.dev.yml`, Grafana is exposed on `http://localhost:3300` (`GRAFANA_PORT`) and PostgreSQL on `5432` for local development. See [CONTRIBUTING.md](CONTRIBUTING.md) for testing and workflow guidelines.
 
 ---
 
-## Releases y publicación en GHCR
+## Releases & GHCR Publishing
 
-1. Desarrolla y verifica en `dev` (`ci.yml` publica automáticamente `:dev`).
-2. Fusiona `dev` en `main` y crea un tag semántico:
+1. Develop and verify changes on `dev` (`ci.yml` automatically publishes `:dev` images).
+2. Merge `dev` into `main` and push a semantic version tag:
    ```bash
    git checkout main
    git merge dev
    git tag v0.1.0
    git push origin main --tags
    ```
-3. El workflow `release.yml` compilará `ghcr.io/virapa/zeekrmate:0.1.0` + `:latest` y `ghcr.io/virapa/zeekrmate-grafana:0.1.0` + `:latest` y creará la Release con `docker-compose.yml` y `.env.example`.
+3. The `release.yml` workflow builds `ghcr.io/virapa/zeekrmate:0.1.0` + `:latest` and `ghcr.io/virapa/zeekrmate-grafana:0.1.0` + `:latest`, and publishes the GitHub Release with `docker-compose.yml` and `.env.example`.
 
-## Licencia
+## License
 
-MIT — ver [LICENSE](LICENSE).
+MIT — see [LICENSE](LICENSE).

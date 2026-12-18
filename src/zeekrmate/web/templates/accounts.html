@@ -3,25 +3,25 @@
 {% block content %}
 <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
   <div class="card p-6 space-y-4">
-    <h1 class="text-xl font-semibold text-white">{{ t('accounts.connect_heading') }}</h1>
-    <div class="rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-amber-200">
+    <h1 class="text-xl font-semibold text-slate-900 dark:text-white">{{ t('accounts.connect_heading') }}</h1>
+    <div class="rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-amber-800 dark:text-amber-200">
       <strong>{{ t('accounts.single_session_warning_title') }}</strong> {{ t('accounts.single_session_warning_body') }}
     </div>
 
     <form method="post" action="/accounts" enctype="multipart/form-data" class="space-y-3 text-sm">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
       <div>
-        <label class="block text-xs text-slate-400 mb-1">{{ t('accounts.label') }}</label>
-        <input name="label" value="{{ t('accounts.default_label') }}" class="w-full rounded-lg bg-slate-900 border border-slate-700 px-3 py-2 text-white" required />
+        <label class="block text-xs text-slate-600 dark:text-slate-400 mb-1">{{ t('accounts.label') }}</label>
+        <input name="label" value="{{ t('accounts.default_label') }}" class="w-full rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 px-3 py-2 text-slate-900 dark:text-white" required />
       </div>
       <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
         <div class="sm:col-span-2">
-          <label class="block text-xs text-slate-400 mb-1">{{ t('accounts.email_label') }}</label>
-          <input name="username" type="email" placeholder="{{ t('accounts.email_placeholder') }}" class="w-full rounded-lg bg-slate-900 border border-slate-700 px-3 py-2 text-white" required />
+          <label class="block text-xs text-slate-600 dark:text-slate-400 mb-1">{{ t('accounts.email_label') }}</label>
+          <input name="username" type="email" placeholder="{{ t('accounts.email_placeholder') }}" class="w-full rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 px-3 py-2 text-slate-900 dark:text-white" required />
         </div>
         <div>
-          <label class="block text-xs text-slate-400 mb-1">{{ t('accounts.country') }}</label>
-          <select name="country_code" class="w-full rounded-lg bg-slate-900 border border-slate-700 px-3 py-2 text-white" required>
+          <label class="block text-xs text-slate-600 dark:text-slate-400 mb-1">{{ t('accounts.country') }}</label>
+          <select name="country_code" class="w-full rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 px-3 py-2 text-slate-900 dark:text-white" required>
             {% for group_label, countries in country_groups %}
             <optgroup label="{{ group_label }}">
               {% for code, label in countries %}
@@ -33,37 +33,37 @@
         </div>
       </div>
       <div>
-        <label class="block text-xs text-slate-400 mb-1">{{ t('accounts.password') }}</label>
-        <input name="password" type="password" class="w-full rounded-lg bg-slate-900 border border-slate-700 px-3 py-2 text-white" required />
+        <label class="block text-xs text-slate-600 dark:text-slate-400 mb-1">{{ t('accounts.password') }}</label>
+        <input name="password" type="password" class="w-full rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 px-3 py-2 text-slate-900 dark:text-white" required />
       </div>
 
-      <div class="pt-2 border-t border-slate-800 space-y-2">
-        <div class="text-xs font-semibold text-slate-300">{{ t('accounts.apk_secrets_heading') }}</div>
+      <div class="pt-2 border-t border-slate-200 dark:border-slate-800 space-y-2">
+        <div class="text-xs font-semibold text-slate-700 dark:text-slate-300">{{ t('accounts.apk_secrets_heading') }}</div>
         {% if has_secrets_file %}
-        <label class="flex items-center gap-2 text-xs text-emerald-300 bg-emerald-500/10 border border-emerald-500/30 rounded-lg p-2.5">
+        <label class="flex items-center gap-2 text-xs text-emerald-700 dark:text-emerald-300 bg-emerald-500/10 border border-emerald-500/30 rounded-lg p-2.5">
           <input type="checkbox" name="use_env_secrets_file" value="1" checked />
           <span>{{ t('accounts.use_env_secrets_file') }} <code>ZEEKR_SECRETS_FILE</code></span>
         </label>
         {% endif %}
         <div>
-          <label class="block text-xs text-slate-400 mb-1">{{ t('accounts.upload_secrets_json') }} (<code>zeekr_secrets.json</code>)</label>
-          <input name="secrets_file" type="file" accept=".json" class="w-full text-xs text-slate-300" />
+          <label class="block text-xs text-slate-600 dark:text-slate-400 mb-1">{{ t('accounts.upload_secrets_json') }} (<code>zeekr_secrets.json</code>)</label>
+          <input name="secrets_file" type="file" accept=".json" class="w-full text-xs text-slate-600 dark:text-slate-300" />
         </div>
         <div>
-          <label class="block text-xs text-slate-400 mb-1">{{ t('accounts.paste_secrets_json') }}</label>
-          <textarea name="secrets_json" rows="3" placeholder='{"hmac_access_key": "...", "hmac_secret_key": "...", "password_public_key": "...", "vin_key": "...", "vin_iv": "..."}' class="w-full rounded-lg bg-slate-900 border border-slate-700 px-3 py-2 text-xs font-mono text-white"></textarea>
+          <label class="block text-xs text-slate-600 dark:text-slate-400 mb-1">{{ t('accounts.paste_secrets_json') }}</label>
+          <textarea name="secrets_json" rows="3" placeholder='{"hmac_access_key": "...", "hmac_secret_key": "...", "password_public_key": "...", "vin_key": "...", "vin_iv": "..."}' class="w-full rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 px-3 py-2 text-xs font-mono text-slate-900 dark:text-white"></textarea>
         </div>
-        <details class="text-xs text-slate-400">
-          <summary class="cursor-pointer hover:text-slate-200">{{ t('accounts.enter_individual_fields') }}</summary>
+        <details class="text-xs text-slate-600 dark:text-slate-400">
+          <summary class="cursor-pointer hover:text-slate-900 dark:hover:text-slate-200">{{ t('accounts.enter_individual_fields') }}</summary>
           <div class="grid grid-cols-1 gap-2 mt-2">
-            <input name="hmac_access_key" placeholder="{{ t('accounts.hmac_access_key') }}" class="rounded bg-slate-900 border border-slate-700 px-2.5 py-1.5 text-white" />
-            <input name="hmac_secret_key" placeholder="{{ t('accounts.hmac_secret_key') }}" class="rounded bg-slate-900 border border-slate-700 px-2.5 py-1.5 text-white" />
-            <input name="password_public_key" placeholder="{{ t('accounts.password_public_key') }}" class="rounded bg-slate-900 border border-slate-700 px-2.5 py-1.5 text-white" />
+            <input name="hmac_access_key" placeholder="{{ t('accounts.hmac_access_key') }}" class="rounded bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 px-2.5 py-1.5 text-slate-900 dark:text-white" />
+            <input name="hmac_secret_key" placeholder="{{ t('accounts.hmac_secret_key') }}" class="rounded bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 px-2.5 py-1.5 text-slate-900 dark:text-white" />
+            <input name="password_public_key" placeholder="{{ t('accounts.password_public_key') }}" class="rounded bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 px-2.5 py-1.5 text-slate-900 dark:text-white" />
             <div class="grid grid-cols-2 gap-2">
-              <input name="vin_key" placeholder="{{ t('accounts.vin_key') }}" class="rounded bg-slate-900 border border-slate-700 px-2.5 py-1.5 text-white" />
-              <input name="vin_iv" placeholder="{{ t('accounts.vin_iv') }}" class="rounded bg-slate-900 border border-slate-700 px-2.5 py-1.5 text-white" />
+              <input name="vin_key" placeholder="{{ t('accounts.vin_key') }}" class="rounded bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 px-2.5 py-1.5 text-slate-900 dark:text-white" />
+              <input name="vin_iv" placeholder="{{ t('accounts.vin_iv') }}" class="rounded bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 px-2.5 py-1.5 text-slate-900 dark:text-white" />
             </div>
-            <input name="prod_secret" placeholder="{{ t('accounts.prod_secret_placeholder') }}" class="rounded bg-slate-900 border border-slate-700 px-2.5 py-1.5 text-white" />
+            <input name="prod_secret" placeholder="{{ t('accounts.prod_secret_placeholder') }}" class="rounded bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 px-2.5 py-1.5 text-slate-900 dark:text-white" />
           </div>
         </details>
       </div>
@@ -73,36 +73,36 @@
   </div>
 
   <div class="card p-6 space-y-4">
-    <h2 class="text-xl font-semibold text-white">{{ t('accounts.configured_heading') }}</h2>
+    <h2 class="text-xl font-semibold text-slate-900 dark:text-white">{{ t('accounts.configured_heading') }}</h2>
     {% if not accounts %}
-    <p class="text-sm text-slate-400">{{ t('accounts.empty') }}</p>
+    <p class="text-sm text-slate-600 dark:text-slate-400">{{ t('accounts.empty') }}</p>
     {% else %}
     <div class="space-y-3">
       {% for acc in accounts %}
-      <div class="rounded-lg border border-slate-800 bg-slate-900/70 p-4 space-y-2 text-sm">
+      <div class="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/70 p-4 space-y-2 text-sm">
         <div class="flex items-center justify-between">
           <div>
-            <div class="font-semibold text-white">{{ acc.label }}</div>
-            <div class="text-xs text-slate-400">{{ acc.username }} · {{ acc.country_code }} ({{ acc.region_code or t('accounts.no_region') }})</div>
+            <div class="font-semibold text-slate-900 dark:text-white">{{ acc.label }}</div>
+            <div class="text-xs text-slate-600 dark:text-slate-400">{{ acc.username }} · {{ acc.country_code }} ({{ acc.region_code or t('accounts.no_region') }})</div>
           </div>
-          <span class="px-2 py-0.5 rounded-full text-xs {% if acc.status == 'connected' %}bg-emerald-500/20 text-emerald-300{% elif acc.status == 'retrying' %}bg-amber-500/20 text-amber-300{% elif acc.status == 'error' %}bg-rose-500/20 text-rose-300{% else %}bg-slate-700 text-slate-300{% endif %}">{{ t('accounts.status.' ~ acc.status) }}</span>
+          <span class="px-2 py-0.5 rounded-full text-xs {% if acc.status == 'connected' %}bg-emerald-500/15 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300{% elif acc.status == 'retrying' %}bg-amber-500/15 text-amber-700 dark:bg-amber-500/20 dark:text-amber-300{% elif acc.status == 'error' %}bg-rose-500/15 text-rose-700 dark:bg-rose-500/20 dark:text-rose-300{% else %}bg-slate-200 text-slate-700 dark:bg-slate-700 dark:text-slate-300{% endif %}">{{ t('accounts.status.' ~ acc.status) }}</span>
         </div>
         {% if acc.last_error %}
-        <div class="text-xs text-rose-300 bg-rose-500/10 rounded p-2">{{ acc.last_error }}</div>
+        <div class="text-xs text-rose-700 dark:text-rose-300 bg-rose-500/10 rounded p-2">{{ acc.last_error }}</div>
         {% endif %}
-        <div class="text-xs text-slate-400">{{ t('accounts.api_requests', today=acc.api_requests_today, total=acc.api_requests_total) }}</div>
+        <div class="text-xs text-slate-600 dark:text-slate-400">{{ t('accounts.api_requests', today=acc.api_requests_today, total=acc.api_requests_total) }}</div>
         <div class="flex flex-wrap gap-2 pt-1 text-xs">
           <form method="post" action="/accounts/{{ acc.id }}/sync">
             <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
-            <button class="px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-white">{{ t('accounts.sync_vehicles') }}</button>
+            <button class="px-2.5 py-1 rounded bg-slate-200 hover:bg-slate-300 text-slate-900 dark:bg-slate-800 dark:hover:bg-slate-700 dark:text-white">{{ t('accounts.sync_vehicles') }}</button>
           </form>
           <form method="post" action="/accounts/{{ acc.id }}/relogin">
             <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
-            <button class="px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-amber-300">{{ t('accounts.force_relogin') }}</button>
+            <button class="px-2.5 py-1 rounded bg-slate-200 hover:bg-slate-300 text-amber-700 dark:bg-slate-800 dark:hover:bg-slate-700 dark:text-amber-300">{{ t('accounts.force_relogin') }}</button>
           </form>
           <form method="post" action="/accounts/{{ acc.id }}/delete">
             <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
-            <button class="px-2.5 py-1 rounded bg-rose-900/40 hover:bg-rose-900/70 text-rose-200">{{ t('common.delete') }}</button>
+            <button class="px-2.5 py-1 rounded bg-rose-100 hover:bg-rose-200 text-rose-800 dark:bg-rose-900/40 dark:hover:bg-rose-900/70 dark:text-rose-200">{{ t('common.delete') }}</button>
           </form>
         </div>
       </div>

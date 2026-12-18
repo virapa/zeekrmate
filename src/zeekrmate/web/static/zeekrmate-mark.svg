@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" role="img" aria-label="ZeekrMate">
+  <defs>
+    <linearGradient id="zm-hex-bg" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#252b34" />
+      <stop offset="100%" stop-color="#171b22" />
+    </linearGradient>
+    <linearGradient id="zm-bolt" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#2ce6ff" />
+      <stop offset="100%" stop-color="#00b4f0" />
+    </linearGradient>
+    <mask id="zm-frame-cutout">
+      <rect width="128" height="128" fill="#ffffff" />
+      <!-- Cutout gap around the lightning bolt so the underlying mark is partially obscured -->
+      <polygon
+        points="73,24 44,68 60,68 51,104 84,58 67,58"
+        fill="#000000"
+        stroke="#000000"
+        stroke-width="6.5"
+        stroke-linejoin="round"
+      />
+    </mask>
+  </defs>
+
+  <!-- Outer rounded hexagon badge -->
+  <polygon
+    points="64,9 111.6,36.5 111.6,91.5 64,119 16.4,91.5 16.4,36.5"
+    fill="url(#zm-hex-bg)"
+    stroke="#2f3744"
+    stroke-width="6"
+    stroke-linejoin="round"
+  />
+  <!-- Subtle inner bevel ring -->
+  <polygon
+    points="64,15 106.4,39.5 106.4,88.5 64,113 21.6,88.5 21.6,39.5"
+    fill="none"
+    stroke="#3a4352"
+    stroke-width="1.5"
+    stroke-linejoin="round"
+  />
+
+  <!-- Zeekr-inspired split rectangular frame (masked by lightning bolt cutout) -->
+  <g mask="url(#zm-frame-cutout)" fill="#ffffff">
+    <!-- Left frame -->
+    <path d="M 37,42 H 63 V 48 H 43 V 80 H 56 V 86 H 37 Z" />
+    <!-- Right frame -->
+    <path d="M 72,42 H 91 V 86 H 65 V 80 H 85 V 48 H 72 Z" />
+  </g>
+
+  <!-- Electric cyan lightning bolt overlaid on top -->
+  <polygon
+    points="73,24 44,68 60,68 51,104 84,58 67,58"
+    fill="url(#zm-bolt)"
+  />
+</svg>
