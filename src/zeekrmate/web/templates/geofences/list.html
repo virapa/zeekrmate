@@ -27,7 +27,10 @@
         <td class="px-4 py-3 font-mono text-xs text-slate-600 dark:text-slate-400">{{ gf.latitude }}, {{ gf.longitude }}</td>
         <td class="px-4 py-3">{{ gf.radius }} m</td>
         <td class="px-4 py-3">
-          {% if gf.cost_per_unit is not none %}
+          {% if gf.tariff_mode == 'tou' and gf.tariff_rules %}
+            <span class="inline-flex items-center px-2 py-0.5 rounded bg-amber-500/15 text-amber-700 dark:text-amber-300 text-xs font-medium">{{ t('geofences.tou_badge', count=gf.tariff_rules|length) }}</span>
+            {% if gf.session_fee %} + {{ gf.session_fee }} {{ currency }}{% endif %}
+          {% elif gf.cost_per_unit is not none %}
             {{ gf.cost_per_unit }} {{ currency }}/{{ 'kWh' if gf.billing_type == 'per_kwh' else 'min' }}
             {% if gf.session_fee %} + {{ gf.session_fee }} {{ currency }}{% endif %}
           {% else %}

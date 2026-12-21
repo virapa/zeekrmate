@@ -27,6 +27,7 @@ dependencies = [
     "aiomqtt>=2.3",
     "httpx>=0.28",
     "structlog>=24.4",
+    "tzdata>=2024.1",
 ]
 
 [project.optional-dependencies]

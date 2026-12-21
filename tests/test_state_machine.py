@@ -404,3 +404,137 @@ def test_compute_ideal_range_km_uses_car_wltp_efficiency():
     ideal = compute_ideal_range_km(snap, car, cfg)
     assert ideal is not None
     assert float(ideal) == pytest.approx(485.36, abs=0.1)
+
+
+@pytest.mark.asyncio
+async def test_frequent_parked_polls_close_drive_after_hysteresis():
+    """20s parked polls (usage_mode='1', engine-off) must NOT reset last_moving_at."""
+    engine, sf = create_engine_and_sessionmaker("sqlite+aiosqlite:///:memory:")
+    async with engine.begin() as conn:
+        await conn.run_sync(Base.metadata.create_all)
+
+    t0 = datetime(2026, 12, 19, 12, 30, 0, tzinfo=UTC)
+    tracker = VehicleStateTracker(stop_hysteresis_s=120)
+
+    async with sf() as session:
+        cfg = CarSettings(usable_kwh_new=Decimal("94.00"), suspend_after_idle_min=15)
+        session.add(cfg)
+        await session.flush()
+        car = Car(vin="VIN7X", name="Zeekr 7X LR", settings_id=cfg.id)
+        session.add(car)
+        await session.flush()
+
+        # Active driving at t=0 and t=60s (2 km)
+        await tracker.process_snapshot(
+            session,
+            car,
+            cfg,
+            _snap(
+                t0,
+                usage_mode="13",
+                engine_status="engine-running",
+                odometer=772.0,
+                soc=67,
+                lat=41.680,
+                lon=-0.890,
+            ),
+        )
+        await tracker.process_snapshot(
+            session,
+            car,
+            cfg,
+            _snap(
+                t0 + timedelta(seconds=60),
+                usage_mode="13",
+                engine_status="engine-running",
+                odometer=774.0,
+                soc=66,
+                lat=41.662,
+                lon=-0.903,
+            ),
+        )
+
+        # Parked at t=80s..200s every 20s with usage_mode='1' and engine-off
+        states = []
+        for offset_s in range(80, 220, 20):
+            s = await tracker.process_snapshot(
+                session,
+                car,
+                cfg,
+                _snap(
+                    t0 + timedelta(seconds=offset_s),
+                    usage_mode="1",
+                    engine_status="engine-off",
+                    odometer=774.0,
+                    soc=66,
+                    lat=41.662,
+                    lon=-0.903,
+                ),
+            )
+            states.append((offset_s, s))
+
+        await session.commit()
+
+        # At t=180s (120s after last real move at t=60s), state must exit driving -> online
+        assert dict(states)[160] == "driving"
+        assert dict(states)[180] == "online"
+
+        drive = (await session.execute(select(Drive))).scalar_one()
+        assert drive.end_date is not None
+        assert drive.end_date.replace(tzinfo=UTC) == t0 + timedelta(seconds=60)
+        assert drive.duration_min == 1
+
+    await engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_usage_mode_13_keeps_drive_open_when_engine_status_flaps_off():
+    """Slow/city driving with usage_mode='13' and engine-off must stay in driving."""
+    engine, sf = create_engine_and_sessionmaker("sqlite+aiosqlite:///:memory:")
+    async with engine.begin() as conn:
+        await conn.run_sync(Base.metadata.create_all)
+
+    t0 = datetime(2026, 12, 19, 18, 30, 0, tzinfo=UTC)
+    tracker = VehicleStateTracker(stop_hysteresis_s=120)
+
+    async with sf() as session:
+        cfg = CarSettings(usable_kwh_new=Decimal("94.00"), suspend_after_idle_min=15)
+        session.add(cfg)
+        await session.flush()
+        car = Car(vin="VIN7X", name="Zeekr 7X LR", settings_id=cfg.id)
+        session.add(car)
+        await session.flush()
+
+        # Start driving
+        await tracker.process_snapshot(
+            session,
+            car,
+            cfg,
+            _snap(
+                t0,
+                usage_mode="13",
+                engine_status="engine-running",
+                odometer=774.0,
+                soc=64,
+            ),
+        )
+        # Stuck in slow traffic for 180s (> 120s hysteresis) where API sends engine-off
+        # and odometer hasn't ticked another integer km, while usage_mode stays "13".
+        s = await tracker.process_snapshot(
+            session,
+            car,
+            cfg,
+            _snap(
+                t0 + timedelta(seconds=180),
+                usage_mode="13",
+                engine_status="engine-off",
+                odometer=774.0,
+                soc=64,
+            ),
+        )
+        assert s == "driving"
+        drives = (await session.execute(select(Drive))).scalars().all()
+        assert len(drives) == 1
+        assert drives[0].end_date is None
+
+    await engine.dispose()

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from decimal import Decimal
 from typing import Any
 
@@ -11,6 +11,7 @@ from sqlalchemy import (
     BigInteger,
     Boolean,
     CheckConstraint,
+    Date,
     DateTime,
     Float,
     ForeignKey,
@@ -221,6 +222,8 @@ class GeoFence(Base):
     longitude: Mapped[Decimal] = mapped_column(Numeric(9, 6), nullable=False)
     radius: Mapped[int] = mapped_column(Integer, default=50, nullable=False)
     billing_type: Mapped[str] = mapped_column(String(16), default="per_kwh", nullable=False)
+    tariff_mode: Mapped[str] = mapped_column(String(16), default="flat", nullable=False)
+    timezone: Mapped[str | None] = mapped_column(String(64), nullable=True)
     cost_per_unit: Mapped[Decimal | None] = mapped_column(Numeric(8, 4), nullable=True)
     session_fee: Mapped[Decimal | None] = mapped_column(Numeric(8, 4), nullable=True)
 
@@ -229,6 +232,70 @@ class GeoFence(Base):
     )
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False
+    )
+
+    tariff_rules: Mapped[list[GeoFenceTariffRule]] = relationship(
+        back_populates="geofence",
+        cascade="all, delete-orphan",
+        lazy="selectin",
+        order_by="GeoFenceTariffRule.priority, GeoFenceTariffRule.start_minute",
+    )
+    holidays: Mapped[list[GeoFenceHoliday]] = relationship(
+        back_populates="geofence",
+        cascade="all, delete-orphan",
+        lazy="selectin",
+        order_by="GeoFenceHoliday.holiday_date",
+    )
+
+
+class GeoFenceTariffRule(Base):
+    """Time-of-use (TOU) tariff rule inside a GeoFence."""
+
+    __tablename__ = "geofence_tariff_rules"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    geofence_id: Mapped[int] = mapped_column(
+        ForeignKey("geofences.id", ondelete="CASCADE"), nullable=False
+    )
+    name: Mapped[str] = mapped_column(String(64), nullable=False)
+    days_of_week: Mapped[str] = mapped_column(
+        String(32), default="0,1,2,3,4,5,6,holiday", nullable=False
+    )
+    months: Mapped[str] = mapped_column(
+        String(32), default="1,2,3,4,5,6,7,8,9,10,11,12", nullable=False
+    )
+    start_minute: Mapped[int] = mapped_column(Integer, nullable=False)
+    end_minute: Mapped[int] = mapped_column(Integer, nullable=False)
+    cost_per_unit: Mapped[Decimal] = mapped_column(Numeric(8, 4), nullable=False)
+    priority: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+
+    geofence: Mapped[GeoFence] = relationship(back_populates="tariff_rules")
+
+    __table_args__ = (
+        CheckConstraint("start_minute >= 0 AND start_minute < 1440", name="ck_tariff_start_minute"),
+        CheckConstraint(
+            "end_minute > start_minute AND end_minute <= 1440", name="ck_tariff_end_minute"
+        ),
+        Index("ix_geofence_tariff_rules_geofence_id", "geofence_id"),
+    )
+
+
+class GeoFenceHoliday(Base):
+    """Holiday calendar date for a GeoFence (billed with holiday/weekend rules)."""
+
+    __tablename__ = "geofence_holidays"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    geofence_id: Mapped[int] = mapped_column(
+        ForeignKey("geofences.id", ondelete="CASCADE"), nullable=False
+    )
+    holiday_date: Mapped[date] = mapped_column(Date, nullable=False)
+    name: Mapped[str] = mapped_column(String(80), default="", nullable=False)
+
+    geofence: Mapped[GeoFence] = relationship(back_populates="holidays")
+
+    __table_args__ = (
+        Index("ix_geofence_holidays_geofence_date", "geofence_id", "holiday_date", unique=True),
     )
 
 

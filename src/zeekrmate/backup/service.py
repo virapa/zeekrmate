@@ -7,7 +7,7 @@ import math
 import zlib
 from collections.abc import AsyncIterator
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Any, Literal
@@ -15,6 +15,7 @@ from typing import Any, Literal
 from sqlalchemy import (
     JSON,
     Boolean,
+    Date,
     DateTime,
     Float,
     Integer,
@@ -37,6 +38,8 @@ from zeekrmate.db.models import (
     ChargingProcess,
     Drive,
     GeoFence,
+    GeoFenceHoliday,
+    GeoFenceTariffRule,
     GlobalSettings,
     Position,
     State,
@@ -64,6 +67,8 @@ BACKUP_MODELS: tuple[type[Any], ...] = (
     WebUser,
     Address,
     GeoFence,
+    GeoFenceTariffRule,
+    GeoFenceHoliday,
     Car,
     Drive,
     Position,
@@ -82,6 +87,8 @@ _DELETE_ORDER: tuple[type[Any], ...] = (
     Position,
     Drive,
     Car,
+    GeoFenceHoliday,
+    GeoFenceTariffRule,
     GeoFence,
     Address,
     ZeekrAccount,
@@ -146,6 +153,8 @@ def _serialize_col_value(col: Any, value: Any) -> Any:
     col_type = col.type
     if isinstance(col_type, DateTime):
         return as_utc(value).isoformat()
+    if isinstance(col_type, Date):
+        return value.isoformat()
     if isinstance(col_type, Numeric):
         return str(value)
     if isinstance(col_type, Decimal):
@@ -156,6 +165,8 @@ def _serialize_col_value(col: Any, value: Any) -> Any:
         return str(value)
     if isinstance(value, datetime):
         return as_utc(value).isoformat()
+    if isinstance(value, date):
+        return value.isoformat()
     return value
 
 
@@ -170,6 +181,13 @@ def _deserialize_col_value(col: Any, value: Any) -> Any:
             except ValueError as exc:
                 raise BackupError(f"Timestamp inválido para columna {col.name}") from exc
         raise BackupError(f"Timestamp inválido para columna {col.name}")
+    if isinstance(col_type, Date):
+        if isinstance(value, str):
+            try:
+                return date.fromisoformat(value)
+            except ValueError as exc:
+                raise BackupError(f"Fecha inválida para columna {col.name}") from exc
+        raise BackupError(f"Fecha inválida para columna {col.name}")
     if isinstance(col_type, Numeric):
         if isinstance(value, bool):
             raise BackupError(f"Decimal inválido para columna {col.name}")

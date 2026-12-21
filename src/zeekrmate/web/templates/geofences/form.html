@@ -41,6 +41,85 @@
           <input name="session_fee" type="number" step="0.01" value="{{ geofence.session_fee if geofence and geofence.session_fee is not none else '' }}" placeholder="0.00" class="w-full rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 px-3 py-2 text-slate-900 dark:text-white" />
         </div>
       </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div>
+          <label class="block text-xs text-slate-600 dark:text-slate-400 mb-1">{{ t('geofences.tariff_mode') }}</label>
+          <select id="tariff-mode-select" name="tariff_mode" class="w-full rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 px-2.5 py-2 text-slate-900 dark:text-white">
+            <option value="flat" {% if not geofence or geofence.tariff_mode != 'tou' %}selected{% endif %}>{{ t('geofences.tariff_flat') }}</option>
+            <option value="tou" {% if geofence and geofence.tariff_mode == 'tou' %}selected{% endif %}>{{ t('geofences.tariff_tou') }}</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-xs text-slate-600 dark:text-slate-400 mb-1">{{ t('geofences.timezone') }}</label>
+          <input name="timezone" value="{{ geofence.timezone if geofence and geofence.timezone else '' }}" placeholder="Europe/Madrid" class="w-full rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 px-3 py-2 text-slate-900 dark:text-white" />
+        </div>
+      </div>
+
+      <div id="tou-section" class="space-y-4 rounded-xl border border-slate-200 dark:border-slate-800 p-4 bg-slate-50/70 dark:bg-slate-900/40 {% if not geofence or geofence.tariff_mode != 'tou' %}hidden{% endif %}">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <h2 class="text-sm font-semibold text-slate-800 dark:text-slate-200">{{ t('geofences.tou_rules_heading') }}</h2>
+          <div class="flex flex-wrap gap-2">
+            <button type="button" id="btn-preset-20td" class="px-2.5 py-1 rounded-md bg-amber-500/20 hover:bg-amber-500/30 text-amber-700 dark:text-amber-300 text-xs font-medium">{{ t('geofences.tou_preset_20td') }}</button>
+            <button type="button" id="btn-preset-30td" class="px-2.5 py-1 rounded-md bg-amber-500/20 hover:bg-amber-500/30 text-amber-700 dark:text-amber-300 text-xs font-medium">{{ t('geofences.tou_preset_30td') }}</button>
+            <button type="button" id="btn-add-rule" class="px-2.5 py-1 rounded-md bg-slate-200 hover:bg-slate-300 dark:bg-slate-800 dark:hover:bg-slate-700 text-xs font-medium">{{ t('geofences.tou_add_rule') }}</button>
+          </div>
+        </div>
+        <div id="tou-rules-rows" class="space-y-2">
+          {% if geofence and geofence.tariff_rules %}
+            {% for r in geofence.tariff_rules %}
+            <div class="grid grid-cols-12 gap-1.5 items-center tou-rule-row">
+              <input name="rule_name" value="{{ r.name }}" placeholder="{{ t('geofences.tou_col_name') }}" class="col-span-2 rounded bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 px-2 py-1.5 text-xs" />
+              <select name="rule_days" class="col-span-2 rounded bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 px-1 py-1.5 text-xs">
+                <option value="0,1,2,3,4,5,6,holiday" {% if r.days_of_week == '0,1,2,3,4,5,6,holiday' %}selected{% endif %}>{{ t('geofences.tou_days_all') }}</option>
+                <option value="0,1,2,3,4" {% if r.days_of_week == '0,1,2,3,4' %}selected{% endif %}>{{ t('geofences.tou_days_weekdays') }}</option>
+                <option value="5,6,holiday" {% if r.days_of_week == '5,6,holiday' %}selected{% endif %}>{{ t('geofences.tou_days_weekend_holiday') }}</option>
+                <option value="holiday" {% if r.days_of_week == 'holiday' %}selected{% endif %}>{{ t('geofences.tou_days_holiday') }}</option>
+                {% if r.days_of_week not in ['0,1,2,3,4,5,6,holiday', '0,1,2,3,4', '5,6,holiday', 'holiday'] %}
+                <option value="{{ r.days_of_week }}" selected>{{ r.days_of_week }}</option>
+                {% endif %}
+              </select>
+              <select name="rule_months" class="col-span-2 rounded bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 px-1 py-1.5 text-xs">
+                <option value="1,2,3,4,5,6,7,8,9,10,11,12" {% if not r.months or r.months == '1,2,3,4,5,6,7,8,9,10,11,12' %}selected{% endif %}>{{ t('geofences.tou_months_all') }}</option>
+                <option value="1,2,7,12" {% if r.months == '1,2,7,12' %}selected{% endif %}>{{ t('geofences.tou_months_high') }}</option>
+                <option value="3,11" {% if r.months == '3,11' %}selected{% endif %}>{{ t('geofences.tou_months_mid_high') }}</option>
+                <option value="6,8,9" {% if r.months == '6,8,9' %}selected{% endif %}>{{ t('geofences.tou_months_mid') }}</option>
+                <option value="4,5,10" {% if r.months == '4,5,10' %}selected{% endif %}>{{ t('geofences.tou_months_low') }}</option>
+                {% if r.months and r.months not in ['1,2,3,4,5,6,7,8,9,10,11,12', '1,2,7,12', '3,11', '6,8,9', '4,5,10'] %}
+                <option value="{{ r.months }}" selected>{{ r.months }}</option>
+                {% endif %}
+              </select>
+              <input name="rule_start" value="{{ '%02d:%02d' % (r.start_minute // 60, r.start_minute % 60) }}" placeholder="00:00" class="col-span-1 rounded bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 px-1.5 py-1.5 text-xs font-mono" />
+              <input name="rule_end" value="{{ '%02d:%02d' % (r.end_minute // 60, r.end_minute % 60) }}" placeholder="08:00" class="col-span-2 rounded bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 px-1.5 py-1.5 text-xs font-mono" />
+              <input name="rule_cost" type="number" step="0.0001" value="{{ r.cost_per_unit }}" placeholder="0.10" class="col-span-2 rounded bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 px-1.5 py-1.5 text-xs" />
+              <button type="button" onclick="this.closest('.tou-rule-row').remove()" class="col-span-1 text-rose-500 hover:text-rose-400 text-xs font-bold">✕</button>
+            </div>
+            {% endfor %}
+          {% endif %}
+        </div>
+
+        <div class="pt-3 border-t border-slate-200 dark:border-slate-800 space-y-2">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h3 class="text-xs font-semibold text-slate-700 dark:text-slate-300">{{ t('geofences.tou_holidays_heading') }}</h3>
+            <div class="flex flex-wrap gap-2">
+              <button type="button" id="btn-preset-es-holidays" class="px-2.5 py-1 rounded-md bg-amber-500/20 hover:bg-amber-500/30 text-amber-700 dark:text-amber-300 text-xs font-medium">{{ t('geofences.tou_preset_es_holidays') }}</button>
+              <button type="button" id="btn-add-holiday" class="px-2.5 py-1 rounded-md bg-slate-200 hover:bg-slate-300 dark:bg-slate-800 dark:hover:bg-slate-700 text-xs font-medium">{{ t('geofences.tou_add_holiday') }}</button>
+            </div>
+          </div>
+          <div id="tou-holidays-rows" class="space-y-2">
+            {% if geofence and geofence.holidays %}
+              {% for h in geofence.holidays %}
+              <div class="grid grid-cols-12 gap-2 items-center tou-holiday-row">
+                <input name="holiday_date" type="date" value="{{ h.holiday_date.isoformat() }}" class="col-span-5 rounded bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 px-2 py-1.5 text-xs font-mono" />
+                <input name="holiday_name" value="{{ h.name }}" placeholder="{{ t('geofences.tou_holiday_name') }}" class="col-span-6 rounded bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 px-2 py-1.5 text-xs" />
+                <button type="button" onclick="this.closest('.tou-holiday-row').remove()" class="col-span-1 text-rose-500 hover:text-rose-400 text-xs font-bold">✕</button>
+              </div>
+              {% endfor %}
+            {% endif %}
+          </div>
+        </div>
+      </div>
+
       <label class="flex items-center gap-2 text-xs text-slate-700 dark:text-slate-300">
         <input type="checkbox" name="recalculate" value="1" checked />
         <span>{{ t('geofences.recalculate_past') }}</span>
@@ -64,7 +143,10 @@
   const radLabel = document.getElementById('radius-label');
 
   const map = L.map('gf-map').setView([parseFloat(latEl.value), parseFloat(lonEl.value)], 16);
-  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19 }).addTo(map);
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    maxZoom: 19,
+    attribution: '&copy; OpenStreetMap contributors',
+  }).addTo(map);
 
   const marker = L.marker([parseFloat(latEl.value), parseFloat(lonEl.value)], { draggable: true }).addTo(map);
   const circle = L.circle([parseFloat(latEl.value), parseFloat(lonEl.value)], { radius: parseInt(radEl.value, 10), color: '#f59e0b' }).addTo(map);
@@ -78,6 +160,185 @@
   radEl.addEventListener('input', () => {
     radLabel.textContent = radEl.value;
     circle.setRadius(parseInt(radEl.value, 10));
+  });
+
+  const tariffSelect = document.getElementById('tariff-mode-select');
+  const touSection = document.getElementById('tou-section');
+  const rulesBox = document.getElementById('tou-rules-rows');
+  const holidaysBox = document.getElementById('tou-holidays-rows');
+
+  tariffSelect.addEventListener('change', () => {
+    touSection.classList.toggle('hidden', tariffSelect.value !== 'tou');
+  });
+
+  function addRuleRow(name = '', days = '0,1,2,3,4,5,6,holiday', start = '00:00', end = '24:00', cost = '0.10', months = '1,2,3,4,5,6,7,8,9,10,11,12') {
+    const row = document.createElement('div');
+    row.className = 'grid grid-cols-12 gap-1.5 items-center tou-rule-row';
+
+    const nameIn = document.createElement('input');
+    nameIn.name = 'rule_name';
+    nameIn.value = name;
+    nameIn.placeholder = "{{ t('geofences.tou_col_name') }}";
+    nameIn.className = 'col-span-2 rounded bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 px-2 py-1.5 text-xs';
+
+    const daysSel = document.createElement('select');
+    daysSel.name = 'rule_days';
+    daysSel.className = 'col-span-2 rounded bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 px-1 py-1.5 text-xs';
+    [
+      ['0,1,2,3,4,5,6,holiday', "{{ t('geofences.tou_days_all') }}"],
+      ['0,1,2,3,4', "{{ t('geofences.tou_days_weekdays') }}"],
+      ['5,6,holiday', "{{ t('geofences.tou_days_weekend_holiday') }}"],
+      ['holiday', "{{ t('geofences.tou_days_holiday') }}"],
+    ].forEach(([val, label]) => {
+      const opt = document.createElement('option');
+      opt.value = val;
+      opt.textContent = label;
+      if (val === days) opt.selected = true;
+      daysSel.appendChild(opt);
+    });
+
+    const monthsSel = document.createElement('select');
+    monthsSel.name = 'rule_months';
+    monthsSel.className = 'col-span-2 rounded bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 px-1 py-1.5 text-xs';
+    [
+      ['1,2,3,4,5,6,7,8,9,10,11,12', "{{ t('geofences.tou_months_all') }}"],
+      ['1,2,7,12', "{{ t('geofences.tou_months_high') }}"],
+      ['3,11', "{{ t('geofences.tou_months_mid_high') }}"],
+      ['6,8,9', "{{ t('geofences.tou_months_mid') }}"],
+      ['4,5,10', "{{ t('geofences.tou_months_low') }}"],
+    ].forEach(([val, label]) => {
+      const opt = document.createElement('option');
+      opt.value = val;
+      opt.textContent = label;
+      if (val === months) opt.selected = true;
+      monthsSel.appendChild(opt);
+    });
+
+    const startIn = document.createElement('input');
+    startIn.name = 'rule_start';
+    startIn.value = start;
+    startIn.placeholder = '00:00';
+    startIn.className = 'col-span-1 rounded bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 px-1.5 py-1.5 text-xs font-mono';
+
+    const endIn = document.createElement('input');
+    endIn.name = 'rule_end';
+    endIn.value = end;
+    endIn.placeholder = '08:00';
+    endIn.className = 'col-span-2 rounded bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 px-1.5 py-1.5 text-xs font-mono';
+
+    const costIn = document.createElement('input');
+    costIn.name = 'rule_cost';
+    costIn.type = 'number';
+    costIn.step = '0.0001';
+    costIn.value = cost;
+    costIn.className = 'col-span-2 rounded bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 px-1.5 py-1.5 text-xs';
+
+    const delBtn = document.createElement('button');
+    delBtn.type = 'button';
+    delBtn.textContent = '✕';
+    delBtn.className = 'col-span-1 text-rose-500 hover:text-rose-400 text-xs font-bold';
+    delBtn.addEventListener('click', () => row.remove());
+
+    row.append(nameIn, daysSel, monthsSel, startIn, endIn, costIn, delBtn);
+    rulesBox.appendChild(row);
+  }
+
+  function addHolidayRow(dateStr = '', name = '') {
+    const row = document.createElement('div');
+    row.className = 'grid grid-cols-12 gap-2 items-center tou-holiday-row';
+
+    const dateIn = document.createElement('input');
+    dateIn.name = 'holiday_date';
+    dateIn.type = 'date';
+    dateIn.value = dateStr;
+    dateIn.className = 'col-span-5 rounded bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 px-2 py-1.5 text-xs font-mono';
+
+    const nameIn = document.createElement('input');
+    nameIn.name = 'holiday_name';
+    nameIn.value = name;
+    nameIn.placeholder = "{{ t('geofences.tou_holiday_name') }}";
+    nameIn.className = 'col-span-6 rounded bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 px-2 py-1.5 text-xs';
+
+    const delBtn = document.createElement('button');
+    delBtn.type = 'button';
+    delBtn.textContent = '✕';
+    delBtn.className = 'col-span-1 text-rose-500 hover:text-rose-400 text-xs font-bold';
+    delBtn.addEventListener('click', () => row.remove());
+
+    row.append(dateIn, nameIn, delBtn);
+    holidaysBox.appendChild(row);
+  }
+
+  document.getElementById('btn-add-rule').addEventListener('click', () => addRuleRow());
+  document.getElementById('btn-add-holiday').addEventListener('click', () => addHolidayRow());
+
+  document.getElementById('btn-preset-20td').addEventListener('click', () => {
+    rulesBox.innerHTML = '';
+    addRuleRow('Valle', '0,1,2,3,4', '00:00', '08:00', '0.1000');
+    addRuleRow('Llano', '0,1,2,3,4', '08:00', '10:00', '0.1500');
+    addRuleRow('Punta', '0,1,2,3,4', '10:00', '14:00', '0.2200');
+    addRuleRow('Llano', '0,1,2,3,4', '14:00', '18:00', '0.1500');
+    addRuleRow('Punta', '0,1,2,3,4', '18:00', '22:00', '0.2200');
+    addRuleRow('Llano', '0,1,2,3,4', '22:00', '24:00', '0.1500');
+    addRuleRow('Valle S-D/Fest', '5,6,holiday', '00:00', '24:00', '0.1000');
+  });
+
+  document.getElementById('btn-preset-30td').addEventListener('click', () => {
+    rulesBox.innerHTML = '';
+    // Temporada Alta (Ene, Feb, Jul, Dic): P1 y P2
+    addRuleRow('P1 Alta', '0,1,2,3,4', '09:00', '14:00', '0.2400', '1,2,7,12');
+    addRuleRow('P1 Alta', '0,1,2,3,4', '18:00', '22:00', '0.2400', '1,2,7,12');
+    addRuleRow('P2 Alta', '0,1,2,3,4', '08:00', '09:00', '0.2000', '1,2,7,12');
+    addRuleRow('P2 Alta', '0,1,2,3,4', '14:00', '18:00', '0.2000', '1,2,7,12');
+    addRuleRow('P2 Alta', '0,1,2,3,4', '22:00', '24:00', '0.2000', '1,2,7,12');
+    // Temporada Media-Alta (Mar, Nov): P2 y P3
+    addRuleRow('P2 M-Alta', '0,1,2,3,4', '09:00', '14:00', '0.2000', '3,11');
+    addRuleRow('P2 M-Alta', '0,1,2,3,4', '18:00', '22:00', '0.2000', '3,11');
+    addRuleRow('P3 M-Alta', '0,1,2,3,4', '08:00', '09:00', '0.1700', '3,11');
+    addRuleRow('P3 M-Alta', '0,1,2,3,4', '14:00', '18:00', '0.1700', '3,11');
+    addRuleRow('P3 M-Alta', '0,1,2,3,4', '22:00', '24:00', '0.1700', '3,11');
+    // Temporada Media (Jun, Ago, Sep): P3 y P4
+    addRuleRow('P3 Media', '0,1,2,3,4', '09:00', '14:00', '0.1700', '6,8,9');
+    addRuleRow('P3 Media', '0,1,2,3,4', '18:00', '22:00', '0.1700', '6,8,9');
+    addRuleRow('P4 Media', '0,1,2,3,4', '08:00', '09:00', '0.1400', '6,8,9');
+    addRuleRow('P4 Media', '0,1,2,3,4', '14:00', '18:00', '0.1400', '6,8,9');
+    addRuleRow('P4 Media', '0,1,2,3,4', '22:00', '24:00', '0.1400', '6,8,9');
+    // Temporada Baja (Abr, May, Oct): P4 y P5
+    addRuleRow('P4 Baja', '0,1,2,3,4', '09:00', '14:00', '0.1400', '4,5,10');
+    addRuleRow('P4 Baja', '0,1,2,3,4', '18:00', '22:00', '0.1400', '4,5,10');
+    addRuleRow('P5 Baja', '0,1,2,3,4', '08:00', '09:00', '0.1200', '4,5,10');
+    addRuleRow('P5 Baja', '0,1,2,3,4', '14:00', '18:00', '0.1200', '4,5,10');
+    addRuleRow('P5 Baja', '0,1,2,3,4', '22:00', '24:00', '0.1200', '4,5,10');
+    // P6: 00-08 laborables + 24h fines de semana y festivos
+    addRuleRow('P6 Noche', '0,1,2,3,4', '00:00', '08:00', '0.1000');
+    addRuleRow('P6 S-D/Fest', '5,6,holiday', '00:00', '24:00', '0.1000');
+  });
+
+  document.getElementById('btn-preset-es-holidays').addEventListener('click', () => {
+    const existing = new Set(
+      Array.from(holidaysBox.querySelectorAll('input[name="holiday_date"]')).map((el) => el.value)
+    );
+    const y = new Date().getFullYear();
+    const fixedEs = [
+      ['01-01', 'Año Nuevo'],
+      ['01-06', 'Reyes'],
+      ['05-01', 'Día del Trabajo'],
+      ['08-15', 'Asunción'],
+      ['10-12', 'Fiesta Nacional'],
+      ['11-01', 'Todos los Santos'],
+      ['12-06', 'Constitución'],
+      ['12-08', 'Inmaculada'],
+      ['12-25', 'Navidad'],
+    ];
+    [y, y + 1].forEach((yr) => {
+      fixedEs.forEach(([mmdd, label]) => {
+        const d = `${yr}-${mmdd}`;
+        if (!existing.has(d)) {
+          addHolidayRow(d, label);
+          existing.add(d);
+        }
+      });
+    });
   });
 </script>
 {% endblock %}

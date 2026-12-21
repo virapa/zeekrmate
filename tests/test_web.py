@@ -282,6 +282,10 @@ async def test_web_ui_full_flows():
         r_settings = await client.get("/settings")
         assert r_settings.status_code == 200
         assert "Zeekr 7X LR Casa" in r_settings.text
+        assert r_settings.headers.get("referrer-policy") == "strict-origin-when-cross-origin"
+        assert "https://tile.openstreetmap.org" in r_settings.headers.get(
+            "content-security-policy", ""
+        )
 
         # Ensure CarSettings persisted
         async with sf() as session:
@@ -289,6 +293,36 @@ async def test_web_ui_full_flows():
             cs = await session.get(CarSettings, c.settings_id)
             assert cs.poll_active_s == 15
             assert cs.max_dc_charge_kw == 400
+
+        # 9. TOU Geofence with overnight rule splitting and holiday calendar
+        r_tou = await client.post(
+            "/geo-fences",
+            data={
+                "name": "Trabajo TOU",
+                "latitude": "41.638060",
+                "longitude": "-0.762950",
+                "radius": "100",
+                "billing_type": "per_kwh",
+                "tariff_mode": "tou",
+                "timezone": "Europe/Madrid",
+                "cost_per_unit": "0.25",
+                "session_fee": "0.00",
+                "rule_name": ["Valle Noche", "Punta"],
+                "rule_days": ["0,1,2,3,4", "0,1,2,3,4"],
+                "rule_start": ["22:00", "10:00"],
+                "rule_end": ["08:00", "14:00"],
+                "rule_cost": ["0.10", "0.22"],
+                "holiday_date": ["2026-12-25"],
+                "holiday_name": ["Navidad"],
+            },
+            follow_redirects=False,
+        )
+        assert r_tou.status_code == 303
+        r_list_gf = await client.get("/geo-fences")
+        assert r_list_gf.status_code == 200
+        assert "Trabajo TOU" in r_list_gf.text
+        # 22:00-08:00 splits into 2 rules + 10:00-14:00 = 3 rules
+        assert "Tramos (3)" in r_list_gf.text or "TOU (3 periods)" in r_list_gf.text
 
     await orchestrator_cleanup(app)
     await engine.dispose()

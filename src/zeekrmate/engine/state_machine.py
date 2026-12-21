@@ -24,6 +24,7 @@ from zeekrmate.db.models import (
 from zeekrmate.locations.geocoder import NominatimGeocoder
 from zeekrmate.locations.geofence import (
     calculate_charge_cost,
+    calculate_tou_charge_cost,
     find_matching_geofence,
     haversine_meters,
 )
@@ -138,33 +139,49 @@ class VehicleStateTracker:
         geocoder: NominatimGeocoder | None = None,
         stop_hysteresis_s: int = 120,
         max_stale_updates: int = 3,
+        tz_name: str = "Europe/Madrid",
     ) -> None:
         self.geocoder = geocoder
         self.stop_hysteresis_s = stop_hysteresis_s
         self.max_stale_updates = max_stale_updates
+        self.tz_name = tz_name
         self.runtimes: dict[int, TrackerRuntime] = {}
 
     def get_runtime(self, car_id: int) -> TrackerRuntime:
         """Return or initialize TrackerRuntime for car_id."""
         return self.runtimes.setdefault(car_id, TrackerRuntime())
 
-    def classify_state(
+    def _is_actively_driving(
         self,
         snapshot: TelemetrySnapshot,
         rt: TrackerRuntime,
-        car_settings: CarSettings,
-    ) -> str:
-        """Determine operational state without waking a sleeping vehicle."""
+    ) -> bool:
+        """Return True when telemetry shows active propulsion or movement."""
         if snapshot.is_charging:
-            return "charging"
-
+            return False
         moved = (
             rt.last_snapshot is not None
             and snapshot.odometer_km is not None
             and rt.last_snapshot.odometer_km is not None
             and (snapshot.odometer_km - rt.last_snapshot.odometer_km) >= 0.05
         )
-        if snapshot.engine_status == "engine-running" or moved:
+        return snapshot.engine_status == "engine-running" or snapshot.usage_mode == "13" or moved
+
+    def classify_state(
+        self,
+        snapshot: TelemetrySnapshot,
+        rt: TrackerRuntime,
+        car_settings: CarSettings,
+        *,
+        actively_driving: bool | None = None,
+    ) -> str:
+        """Determine operational state without waking a sleeping vehicle."""
+        if snapshot.is_charging:
+            return "charging"
+
+        if actively_driving is None:
+            actively_driving = self._is_actively_driving(snapshot, rt)
+        if actively_driving:
             return "driving"
 
         if snapshot.usage_mode == "0":
@@ -219,16 +236,19 @@ class VehicleStateTracker:
         rt = self.get_runtime(car.id)
         rt.stale_count = 0
 
-        if (
-            snapshot.usage_mode == "0"
-            or snapshot.engine_status == "engine-running"
-            or snapshot.is_charging
-        ):
+        actively_driving = self._is_actively_driving(snapshot, rt)
+
+        if snapshot.usage_mode == "0" or actively_driving or snapshot.is_charging:
             rt.idle_since = None
         elif rt.idle_since is None:
             rt.idle_since = snapshot.timestamp
 
-        new_state = self.classify_state(snapshot, rt, car_settings)
+        new_state = self.classify_state(
+            snapshot,
+            rt,
+            car_settings,
+            actively_driving=actively_driving,
+        )
         await self._transition_state(session, car.id, new_state, snapshot.timestamp)
 
         geofence = await find_matching_geofence(session, snapshot.latitude, snapshot.longitude)
@@ -315,7 +335,10 @@ class VehicleStateTracker:
             )
 
         if new_state == "driving":
-            rt.last_moving_at = snapshot.timestamp
+            # Only advance last_moving_at on real driving telemetry; otherwise frequent
+            # parked polls (e.g. every 20s) reset the hysteresis timer indefinitely.
+            if actively_driving or rt.last_moving_at is None:
+                rt.last_moving_at = snapshot.timestamp
             if rt.active_drive_id is None:
                 await self._open_drive(session, car, car_settings, snapshot, position, geofence)
                 if position is not None:
@@ -458,6 +481,33 @@ class VehicleStateTracker:
             rt.active_drive_id = None
             return
 
+        # Detach trailing parked positions recorded while waiting out stop hysteresis
+        if rt.last_moving_at is not None:
+            cutoff = _as_utc(rt.last_moving_at)
+            drive_positions = (
+                (
+                    await session.execute(
+                        select(Position)
+                        .where(Position.drive_id == drive.id)
+                        .order_by(Position.date.desc(), Position.id.desc())
+                    )
+                )
+                .scalars()
+                .all()
+            )
+            trailing = []
+            has_active = False
+            for pos in drive_positions:
+                if _as_utc(pos.date) > cutoff:
+                    trailing.append(pos)
+                else:
+                    has_active = True
+                    break
+            if has_active and trailing:
+                for pos in trailing:
+                    pos.drive_id = None
+                await session.flush()
+
         start_pos = (
             await session.execute(
                 select(Position)
@@ -483,10 +533,15 @@ class VehicleStateTracker:
             if self.geocoder is not None
             else None
         )
+        end_geofence = (
+            await find_matching_geofence(session, end_lat, end_lon)
+            if last_pos is not None
+            else geofence
+        )
         drive.end_date = end_ts
         drive.end_position_id = last_pos.id if last_pos else None
         drive.end_address_id = addr.id if addr else None
-        drive.end_geofence_id = geofence.id if geofence else None
+        drive.end_geofence_id = end_geofence.id if end_geofence else None
         drive.end_km = (
             last_pos.odometer
             if last_pos is not None and last_pos.odometer is not None
@@ -694,11 +749,34 @@ class VehicleStateTracker:
                 else geofence
             )
             if not cp.cost_manual:
-                cp.cost = calculate_charge_cost(
-                    active_gf,
-                    cp.charge_energy_used or cp.charge_energy_added,
-                    cp.duration_min,
-                )
+                energy = cp.charge_energy_used or cp.charge_energy_added
+                if active_gf is not None and active_gf.tariff_mode == "tou":
+                    cp_charges = (
+                        (
+                            await session.execute(
+                                select(Charge)
+                                .where(Charge.charging_process_id == cp.id)
+                                .order_by(Charge.date.asc(), Charge.id.asc())
+                            )
+                        )
+                        .scalars()
+                        .all()
+                    )
+                    cp.cost = calculate_tou_charge_cost(
+                        active_gf,
+                        cp_charges,
+                        cp.start_date,
+                        cp.end_date,
+                        energy,
+                        cp.duration_min,
+                        tz_name=self.tz_name,
+                    )
+                else:
+                    cp.cost = calculate_charge_cost(
+                        active_gf,
+                        energy,
+                        cp.duration_min,
+                    )
 
         rt.active_charging_id = None
         rt.charge_energy_kwh = 0.0
