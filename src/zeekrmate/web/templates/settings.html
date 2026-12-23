@@ -56,7 +56,7 @@
       </div>
       <div>
         <label class="block text-xs text-slate-600 dark:text-slate-400 mb-1">{{ t('settings.base_url') }}</label>
-        <input name="base_url" value="{{ settings.base_url or '' }}" class="w-full rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 px-3 py-2 text-slate-900 dark:text-white" />
+        <input name="base_url" value="{{ settings.base_url or base_url }}" class="w-full rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 px-3 py-2 text-slate-900 dark:text-white" />
       </div>
       <button type="submit" class="px-5 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-semibold">{{ t('settings.save_global') }}</button>
     </form>

@@ -13,7 +13,7 @@ import pytest
 
 from zeekrmate.config import AppConfig
 from zeekrmate.db.base import Base, create_engine_and_sessionmaker
-from zeekrmate.db.models import Car, CarSettings, ChargingProcess, Position
+from zeekrmate.db.models import Car, CarSettings, ChargingProcess, GlobalSettings, Position
 from zeekrmate.web.app import create_app
 from zeekrmate.zeekr.adapter import JourneyLogUnauthorizedError
 
@@ -330,3 +330,38 @@ async def test_web_ui_full_flows():
 
 async def orchestrator_cleanup(app):
     await app.state.orchestrator.stop()
+
+
+@pytest.mark.asyncio
+async def test_settings_backfills_empty_base_url_from_env():
+    engine, sf = create_engine_and_sessionmaker("sqlite+aiosqlite:///:memory:")
+    async with engine.begin() as conn:
+        await conn.run_sync(Base.metadata.create_all)
+
+    async with sf() as session:
+        session.add(
+            GlobalSettings(
+                currency="EUR",
+                grafana_url="https://grafana.example.com",
+                base_url="",
+                language="es",
+            )
+        )
+        await session.commit()
+
+    cfg = AppConfig(
+        enable_worker=False,
+        mqtt_enabled=False,
+        grafana_url="https://grafana.example.com",
+        base_url="https://zeekr.example.com",
+        web_auth_enabled=False,
+    )
+    app = create_app(config=cfg, session_factory=sf)
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+        r = await client.get("/settings")
+        assert r.status_code == 200
+        assert 'value="https://zeekr.example.com"' in r.text
+
+    await orchestrator_cleanup(app)
+    await engine.dispose()

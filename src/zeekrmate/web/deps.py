@@ -278,6 +278,16 @@ async def ensure_global_settings(session: AsyncSession, config: AppConfig) -> Gl
         )
         session.add(row)
         await session.commit()
+    else:
+        changed = False
+        if not row.grafana_url and config.grafana_url:
+            row.grafana_url = config.grafana_url
+            changed = True
+        if not row.base_url and config.base_url:
+            row.base_url = config.base_url
+            changed = True
+        if changed:
+            await session.commit()
     return row
 
 
@@ -336,8 +346,11 @@ def base_template_context(
     """Build standard template context including active nav, auth state, and CSRF token."""
     cfg: AppConfig = request.app.state.config
     sec: WebSecurityManager = request.app.state.web_security
-    grafana_url = (settings.grafana_url if settings and settings.grafana_url else None) or (
-        cfg.grafana_url
+    grafana_url = getattr(settings, "grafana_url", None) or getattr(
+        cfg, "grafana_url", "http://localhost:3000"
+    )
+    base_url = getattr(settings, "base_url", None) or getattr(
+        cfg, "base_url", "http://localhost:4000"
     )
     currency = settings.currency if settings else cfg.default_currency
     active_lang = (
@@ -357,6 +370,7 @@ def base_template_context(
     ctx: dict[str, Any] = {
         "request": request,
         "grafana_url": grafana_url.rstrip("/"),
+        "base_url": base_url.rstrip("/"),
         "currency": currency,
         "settings": settings,
         "active_path": request.url.path,
