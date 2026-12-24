@@ -1,0 +1,81 @@
+{% extends "base.html" %}
+{% block title %}{{ t('accounts.edit_title') }}{% endblock %}
+{% block content %}
+<div class="max-w-2xl mx-auto card p-6 space-y-4">
+  <div class="flex items-center justify-between">
+    <h1 class="text-xl font-semibold text-slate-900 dark:text-white">{{ t('accounts.edit_heading') }}</h1>
+    <a href="/accounts" class="text-xs text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white">{{ t('common.cancel') }}</a>
+  </div>
+
+  <form method="post" action="/accounts/{{ account.id }}/edit" enctype="multipart/form-data" class="space-y-3 text-sm">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+    <div>
+      <label class="block text-xs text-slate-600 dark:text-slate-400 mb-1">{{ t('accounts.label') }}</label>
+      <input name="label" value="{{ account.label }}" class="w-full rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 px-3 py-2 text-slate-900 dark:text-white" required />
+    </div>
+    <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+      <div class="sm:col-span-2">
+        <label class="block text-xs text-slate-600 dark:text-slate-400 mb-1">{{ t('accounts.email_label') }}</label>
+        <input name="username" type="email" value="{{ account.username }}" class="w-full rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 px-3 py-2 text-slate-900 dark:text-white" required />
+      </div>
+      <div>
+        <label class="block text-xs text-slate-600 dark:text-slate-400 mb-1">{{ t('accounts.country') }}</label>
+        <select name="country_code" class="w-full rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 px-3 py-2 text-slate-900 dark:text-white" required>
+          {% for group_label, countries in country_groups %}
+          <optgroup label="{{ group_label }}">
+            {% for code, label in countries %}
+            <option value="{{ code }}" {% if code == account.country_code %}selected{% endif %}>{{ label }}</option>
+            {% endfor %}
+          </optgroup>
+          {% endfor %}
+        </select>
+      </div>
+    </div>
+    <div>
+      <label class="block text-xs text-slate-600 dark:text-slate-400 mb-1">{{ t('accounts.password') }}</label>
+      <input name="password" type="password" placeholder="{{ t('accounts.password_keep_hint') }}" class="w-full rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 px-3 py-2 text-slate-900 dark:text-white" />
+    </div>
+    <label class="flex items-center gap-2 text-xs text-slate-700 dark:text-slate-300">
+      <input type="checkbox" name="enabled" value="1" {% if account.enabled %}checked{% endif %} />
+      <span>{{ t('accounts.enabled') }}</span>
+    </label>
+
+    <div class="pt-2 border-t border-slate-200 dark:border-slate-800 space-y-2">
+      <div class="text-xs font-semibold text-slate-700 dark:text-slate-300">{{ t('accounts.apk_secrets_heading') }}</div>
+      <p class="text-xs text-slate-600 dark:text-slate-400">{{ t('accounts.apk_secrets_keep_hint') }}</p>
+      {% if has_secrets_file %}
+      <label class="flex items-center gap-2 text-xs text-emerald-700 dark:text-emerald-300 bg-emerald-500/10 border border-emerald-500/30 rounded-lg p-2.5">
+        <input type="checkbox" name="use_env_secrets_file" value="1" />
+        <span>{{ t('accounts.use_env_secrets_file') }} <code>ZEEKR_SECRETS_FILE</code></span>
+      </label>
+      {% endif %}
+      <div>
+        <label class="block text-xs text-slate-600 dark:text-slate-400 mb-1">{{ t('accounts.upload_secrets_json') }} (<code>zeekr_secrets.json</code>)</label>
+        <input name="secrets_file" type="file" accept=".json" class="w-full text-xs text-slate-600 dark:text-slate-300" />
+      </div>
+      <div>
+        <label class="block text-xs text-slate-600 dark:text-slate-400 mb-1">{{ t('accounts.paste_secrets_json') }}</label>
+        <textarea name="secrets_json" rows="3" placeholder='{"hmac_access_key": "...", "hmac_secret_key": "...", "password_public_key": "...", "vin_key": "...", "vin_iv": "..."}' class="w-full rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 px-3 py-2 text-xs font-mono text-slate-900 dark:text-white"></textarea>
+      </div>
+      <details class="text-xs text-slate-600 dark:text-slate-400">
+        <summary class="cursor-pointer hover:text-slate-900 dark:hover:text-slate-200">{{ t('accounts.enter_individual_fields') }}</summary>
+        <div class="grid grid-cols-1 gap-2 mt-2">
+          <input name="hmac_access_key" placeholder="{{ t('accounts.hmac_access_key') }}" class="rounded bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 px-2.5 py-1.5 text-slate-900 dark:text-white" />
+          <input name="hmac_secret_key" placeholder="{{ t('accounts.hmac_secret_key') }}" class="rounded bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 px-2.5 py-1.5 text-slate-900 dark:text-white" />
+          <input name="password_public_key" placeholder="{{ t('accounts.password_public_key') }}" class="rounded bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 px-2.5 py-1.5 text-slate-900 dark:text-white" />
+          <div class="grid grid-cols-2 gap-2">
+            <input name="vin_key" placeholder="{{ t('accounts.vin_key') }}" class="rounded bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 px-2.5 py-1.5 text-slate-900 dark:text-white" />
+            <input name="vin_iv" placeholder="{{ t('accounts.vin_iv') }}" class="rounded bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 px-2.5 py-1.5 text-slate-900 dark:text-white" />
+          </div>
+          <input name="prod_secret" placeholder="{{ t('accounts.prod_secret_placeholder') }}" class="rounded bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 px-2.5 py-1.5 text-slate-900 dark:text-white" />
+        </div>
+      </details>
+    </div>
+
+    <div class="flex gap-2 pt-2">
+      <button type="submit" class="px-5 py-2.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-semibold">{{ t('common.save') }}</button>
+      <a href="/accounts" class="px-4 py-2.5 rounded-lg bg-slate-200 hover:bg-slate-300 text-slate-900 dark:bg-slate-800 dark:hover:bg-slate-700 dark:text-white">{{ t('common.cancel') }}</a>
+    </div>
+  </form>
+</div>
+{% endblock %}

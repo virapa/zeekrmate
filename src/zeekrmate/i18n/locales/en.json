@@ -126,7 +126,15 @@
     "connected_vehicles": "Connected successfully. Vehicles detected: {count}",
     "connect_error": "Connection error: {error}",
     "vehicles_synced": "Vehicles synced: {count}",
-    "session_renewed": "Session renewed successfully"
+    "session_renewed": "Session renewed successfully",
+    "edit_title": "Edit Zeekr Account — ZeekrMate",
+    "edit_heading": "Edit Zeekr Account",
+    "password_keep_hint": "Leave blank to keep the current password",
+    "apk_secrets_keep_hint": "Optional: leave these fields empty to keep the current APK secrets.",
+    "enabled": "Account enabled (automatic polling)",
+    "disabled_badge": "disabled",
+    "username_taken": "Another account with that email already exists.",
+    "updated": "Account updated successfully"
   },
   "charges": {
     "title": "Charging Sessions — ZeekrMate",

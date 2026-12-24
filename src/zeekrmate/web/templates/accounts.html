@@ -92,6 +92,7 @@
         {% endif %}
         <div class="text-xs text-slate-600 dark:text-slate-400">{{ t('accounts.api_requests', today=acc.api_requests_today, total=acc.api_requests_total) }}</div>
         <div class="flex flex-wrap gap-2 pt-1 text-xs">
+          <a href="/accounts/{{ acc.id }}/edit" class="px-2.5 py-1 rounded bg-slate-200 hover:bg-slate-300 text-slate-900 dark:bg-slate-800 dark:hover:bg-slate-700 dark:text-white">{{ t('common.edit') }}</a>
           <form method="post" action="/accounts/{{ acc.id }}/sync">
             <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
             <button class="px-2.5 py-1 rounded bg-slate-200 hover:bg-slate-300 text-slate-900 dark:bg-slate-800 dark:hover:bg-slate-700 dark:text-white">{{ t('accounts.sync_vehicles') }}</button>

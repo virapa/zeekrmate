@@ -365,3 +365,73 @@ async def test_settings_backfills_empty_base_url_from_env():
 
     await orchestrator_cleanup(app)
     await engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_edit_zeekr_account_password_and_label():
+    from zeekrmate.db.models import ZeekrAccount
+    from zeekrmate.security import SecretCipher
+
+    engine, sf = create_engine_and_sessionmaker("sqlite+aiosqlite:///:memory:")
+    async with engine.begin() as conn:
+        await conn.run_sync(Base.metadata.create_all)
+
+    cipher = SecretCipher("test-secret-key-at-least-32-chars!!")
+    async with sf() as session:
+        acc = ZeekrAccount(
+            label="Old Label",
+            username="driver@example.com",
+            country_code="ES",
+            encrypted_password=cipher.encrypt_str("old-password"),
+            encrypted_apk_secrets=cipher.encrypt_json({"hmac_access_key": "k"}),
+            encrypted_session_json=cipher.encrypt_json({"token": "stale"}),
+            status="connected",
+            enabled=True,
+        )
+        session.add(acc)
+        await session.commit()
+        acc_id = acc.id
+
+    cfg = AppConfig(
+        encryption_key="test-secret-key-at-least-32-chars!!",
+        enable_worker=False,
+        mqtt_enabled=False,
+        web_auth_enabled=False,
+    )
+    app = create_app(config=cfg, session_factory=sf)
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+        r_list = await client.get("/accounts")
+        assert r_list.status_code == 200
+        assert f"/accounts/{acc_id}/edit" in r_list.text
+
+        r_edit = await client.get(f"/accounts/{acc_id}/edit")
+        assert r_edit.status_code == 200
+        assert "Old Label" in r_edit.text
+
+        # Update label + password without re-entering APK secrets, with enabled unchecked
+        r_post = await client.post(
+            f"/accounts/{acc_id}/edit",
+            data={
+                "label": "New Label",
+                "username": "driver@example.com",
+                "country_code": "ES",
+                "password": "new-password-123",
+            },
+            follow_redirects=False,
+        )
+        assert r_post.status_code == 303
+        assert r_post.headers["location"].startswith("/accounts?message=")
+
+    async with sf() as session:
+        updated = await session.get(ZeekrAccount, acc_id)
+        assert updated is not None
+        assert updated.label == "New Label"
+        assert updated.enabled is False
+        assert cipher.decrypt_str(updated.encrypted_password) == "new-password-123"
+        assert cipher.decrypt_json(updated.encrypted_apk_secrets) == {"hmac_access_key": "k"}
+        assert updated.encrypted_session_json is None
+        assert updated.status == "pending"
+
+    await orchestrator_cleanup(app)
+    await engine.dispose()
