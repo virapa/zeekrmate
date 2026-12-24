@@ -205,6 +205,7 @@ docker compose -f docker-compose.dev.yml up --build -d
    ```
 3. El workflow `release.yml` compilará `ghcr.io/virapa/zeekrmate:0.1.0` + `:latest` y `ghcr.io/virapa/zeekrmate-grafana:0.1.0` + `:latest` y creará la Release con `docker-compose.yml` y `.env.example`.
 
-## Licencia
+## Registro de cambios y Licencia
 
-MIT — ver [LICENSE](LICENSE).
+- Historial de versiones: [CHANGELOG.md](CHANGELOG.md)
+- Licencia: MIT — ver [LICENSE](LICENSE).

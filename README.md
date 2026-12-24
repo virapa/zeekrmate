@@ -16,7 +16,7 @@ Self-hosted data logger, historical analytics, and Home Assistant MQTT bridge fo
   - Accurate AC (single-phase / European 3-phase 400V up to 22 kW) vs. ultra-fast DC detection (up to 400–480 kW at 800V).
   - Trapezoidal energy integration (`kWh`) cross-checked against $\Delta\text{SOC} \times \text{usable capacity}$.
   - Tracking of 100% projected range, ideal WLTP range, 12V auxiliary battery voltage, and per-wheel TPMS pressures/temperatures.
-- **Multilingual Admin Web UI (`:4000`, `en` / `es`):** Account and APK secret onboarding, live vehicle cards, interactive Leaflet geofences with configurable currency tariffs (and retroactive recalculation), manual charge cost overrides, per-vehicle presets, language selector (`GlobalSettings.language` + browser detection on `/setup` and `/login`), and portable backup/restore.
+- **Multilingual Admin Web UI (`:4000`, `en` / `es`):** Account and APK secret onboarding & editing, live vehicle cards, interactive Leaflet geofences with configurable currency and TOU tariffs (and retroactive recalculation), manual charge cost overrides, per-vehicle presets, language selector (`GlobalSettings.language` + browser detection on `/setup` and `/login`), and portable backup/restore.
 - **Pre-provisioned Grafana dashboards (`:3000`):** 15 dashboards ready out of the box (`Overview`, `Drives`, `Charges`, `Battery Health`, `Projected Range`, `Efficiency`, `States`, `Vampire Drain & 12V`, etc.).
 - **MQTT + Home Assistant Auto-Discovery:** Acts as a single source of truth against the Zeekr cloud to avoid single-session conflicts with the official mobile app or `zeekr_homeassistant`.
 
@@ -205,6 +205,7 @@ docker compose -f docker-compose.dev.yml up --build -d
    ```
 3. The `release.yml` workflow builds `ghcr.io/virapa/zeekrmate:0.1.0` + `:latest` and `ghcr.io/virapa/zeekrmate-grafana:0.1.0` + `:latest`, and publishes the GitHub Release with `docker-compose.yml` and `.env.example`.
 
-## License
+## Changelog & License
 
-MIT — see [LICENSE](LICENSE).
+- Release history: [CHANGELOG.md](CHANGELOG.md)
+- License: MIT — see [LICENSE](LICENSE).
