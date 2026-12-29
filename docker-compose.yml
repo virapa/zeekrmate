@@ -27,6 +27,7 @@ services:
       - WEB_AUTH_PASSWORD=${WEB_AUTH_PASSWORD:-}
       - WEB_AUTH_PASSWORD_HASH=${WEB_AUTH_PASSWORD_HASH:-}
       - API_TOKEN=${API_TOKEN:-}
+      - ABRP_API_KEY=${ABRP_API_KEY:-}
       - TRUSTED_PROXY_HOPS=${TRUSTED_PROXY_HOPS:-0}
       - TZ=${TZ:-Europe/Madrid}
     read_only: true
@@ -83,6 +84,12 @@ services:
     depends_on:
       database:
         condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --spider http://127.0.0.1:3000/api/health || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
 
   mosquitto:
     image: eclipse-mosquitto:2

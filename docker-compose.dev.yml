@@ -26,6 +26,7 @@ services:
       - WEB_AUTH_PASSWORD=${WEB_AUTH_PASSWORD:-}
       - WEB_AUTH_PASSWORD_HASH=${WEB_AUTH_PASSWORD_HASH:-}
       - API_TOKEN=${API_TOKEN:-}
+      - ABRP_API_KEY=${ABRP_API_KEY:-}
       - TRUSTED_PROXY_HOPS=${TRUSTED_PROXY_HOPS:-0}
       - TZ=${TZ:-Europe/Madrid}
       - UVICORN_EXTRA_ARGS=--reload

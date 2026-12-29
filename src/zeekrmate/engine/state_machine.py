@@ -117,6 +117,7 @@ class TrackerRuntime:
     last_motion_snapshot: TelemetrySnapshot | None = None
     last_charging_snapshot: ChargingSnapshot | None = None
     last_geofence_name: str | None = None
+    last_speed_kmh: int | None = None
     idle_since: datetime | None = None
     stale_count: int = 0
     active_drive_id: int | None = None
@@ -265,6 +266,7 @@ class VehicleStateTracker:
             # so the next real update divides distance by the true elapsed interval.
             cached_age_s = (snapshot.timestamp - rt.last_motion_snapshot.timestamp).total_seconds()
             speed = None if (new_state == "driving" and cached_age_s < 90) else 0
+        rt.last_speed_kmh = speed
 
         # Rehydrate open Drive / ChargingProcess once across worker restarts or reloads
         if not rt.rehydrated:

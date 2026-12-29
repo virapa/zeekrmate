@@ -15,6 +15,7 @@ from fastapi.staticfiles import StaticFiles
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from zeekrmate import __version__
+from zeekrmate.abrp import AbrpPublisher
 from zeekrmate.config import AppConfig, get_config, is_weak_encryption_key
 from zeekrmate.db.base import create_engine_and_sessionmaker
 from zeekrmate.engine.worker import PollingOrchestrator
@@ -91,6 +92,7 @@ def create_app(
         window_s=cfg.web_login_window_s,
     )
     mqtt_publisher = MqttPublisher(cfg)
+    abrp_publisher = AbrpPublisher(cfg, cipher)
     geocoder = NominatimGeocoder(base_url=cfg.nominatim_url)
     orchestrator = PollingOrchestrator(
         session_factory=session_factory,
@@ -98,6 +100,7 @@ def create_app(
         cipher=cipher,
         geocoder=geocoder,
         publisher=mqtt_publisher,
+        abrp_publisher=abrp_publisher,
         client_factory=client_factory,
     )
 
@@ -116,6 +119,7 @@ def create_app(
                 await mqtt_publisher.stop()
             else:
                 await orchestrator.geocoder.aclose()
+                await abrp_publisher.aclose()
             if engine is not None:
                 await engine.dispose()
 
@@ -130,6 +134,7 @@ def create_app(
     app.state.web_security = web_security
     app.state.login_limiter = login_limiter
     app.state.mqtt_publisher = mqtt_publisher
+    app.state.abrp_publisher = abrp_publisher
     app.state.orchestrator = orchestrator
     app.state.global_settings_cache = None
     geocoder.language_provider = lambda: (

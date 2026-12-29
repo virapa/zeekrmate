@@ -13,6 +13,7 @@ from fastapi.templating import Jinja2Templates
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from zeekrmate.abrp import AbrpPublisher
 from zeekrmate.config import AppConfig
 from zeekrmate.db.models import GlobalSettings, WebUser
 from zeekrmate.engine.worker import PollingOrchestrator
@@ -71,6 +72,10 @@ def get_mqtt_publisher(request: Request) -> MqttPublisher:
     return request.app.state.mqtt_publisher
 
 
+def get_abrp_publisher(request: Request) -> AbrpPublisher:
+    return request.app.state.abrp_publisher
+
+
 def get_security_manager(request: Request) -> WebSecurityManager:
     return request.app.state.web_security
 
@@ -84,6 +89,7 @@ ConfigDep = Annotated[AppConfig, Depends(get_app_config)]
 CipherDep = Annotated[SecretCipher, Depends(get_cipher)]
 OrchestratorDep = Annotated[PollingOrchestrator, Depends(get_orchestrator)]
 MqttDep = Annotated[MqttPublisher, Depends(get_mqtt_publisher)]
+AbrpDep = Annotated[AbrpPublisher, Depends(get_abrp_publisher)]
 SecurityDep = Annotated[WebSecurityManager, Depends(get_security_manager)]
 LoginLimiterDep = Annotated[LoginRateLimiter, Depends(get_login_limiter)]
 

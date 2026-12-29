@@ -19,6 +19,7 @@ Logger de telemetría autoalojado, analítica histórica y puente MQTT para Home
 - **Web UI de administración (`:4000`) multi-idioma (`en` / `es`):** Onboarding de cuenta y secretos APK, tarjetas en vivo, geocercas interactivas en mapa Leaflet con tarifas en moneda configurable (y recálculo retroactivo), edición manual de costes, ajustes por vehículo, selector de idioma (`GlobalSettings.language` + detección de navegador en `/setup` y `/login`) y backup/restauración portable.
 - **Dashboards Grafana pre-provisionados (`:3000`):** 15 dashboards listos desde el primer arranque (`Overview`, `Drives`, `Charges`, `Battery Health`, `Projected Range`, `Efficiency`, `States`, `Vampire Drain & 12V`, etc.).
 - **MQTT + Home Assistant Auto-Discovery:** Actúa como fuente única de verdad frente a la nube de Zeekr para evitar conflictos de sesión única con la app oficial o `zeekr_homeassistant`.
+- **Telemetría en vivo para A Better Routeplanner (ABRP):** Envío opcional por vehículo hacia la API `/1/tlm/send` de Iternio (`SOC`, potencia de carga AC/DC, GPS, velocidad, autonomía, odómetro y temperaturas) pegando en Ajustes el *User Token* (`Live Data → Generic`) cifrado en reposo.
 
 ---
 
@@ -79,6 +80,19 @@ Elige según tu infraestructura:
    * Define `MQTT_ENABLED=false` en `.env` y omite el contenedor `mosquitto`.
 3. **No tienes ningún broker MQTT previo y quieres Auto-Discovery en HA:**
    * Mantén el servicio `mosquitto` incluido (`MQTT_HOST=mosquitto`), configurando autenticación si otros equipos de la LAN acceden a él y sin exponer el puerto `1883` a internet.
+
+---
+
+## Integración en vivo con A Better Routeplanner (ABRP)
+
+ZeekrMate puede enviar telemetría en tiempo real directamente a **A Better Routeplanner** (`https://api.iternio.com/1/tlm/send`) para que ABRP calibre tu consumo real y actualice el `% de batería` y la potencia de carga en ruta:
+
+1. En la app o web de **ABRP**, entra en el perfil de tu Zeekr → **Datos en vivo (Live Data)** → **Generic** → pulsa **Link** y copia el **User Token**.
+2. En **ZeekrMate** → **Ajustes** (`/settings`) → **Ajustes por Vehículo** → **A Better Routeplanner (ABRP)**:
+   * Pega tu **User Token de ABRP** (se guarda cifrado en PostgreSQL y se incluye en los backups `.zeekrmate.jsonl.gz`).
+   * Marca **Activar sincronización automática con ABRP** (y mantén marcada **Incluir coordenadas GPS** para navegación y calibración en ruta, o desmárcala si solo quieres sincronizar batería y carga sin ubicación).
+   * Pulsa **Guardar Vehículo** y, si quieres comprobarlo al instante, **Probar envío ABRP**.
+3. *(Opcional)* ZeekrMate funciona directamente con la clave abierta de telemetría integrada; si generas tu propia *Telemetry API Key* en `https://abetterrouteplanner.com/resources/api`, puedes definirla mediante `ABRP_API_KEY` en `.env`.
 
 ---
 

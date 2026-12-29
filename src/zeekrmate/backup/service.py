@@ -352,6 +352,71 @@ def _transform_account_for_import(
     return out, False
 
 
+def _transform_car_settings_for_export(
+    row_data: dict[str, Any],
+    *,
+    secrets_mode: SecretsMode,
+    active_cipher: SecretCipher,
+    backup_cipher: SecretCipher | None,
+) -> dict[str, Any]:
+    out = dict(row_data)
+    raw_tok = out.get("encrypted_abrp_token")
+    if not raw_tok:
+        return out
+    if secrets_mode == "raw":
+        return out
+    if secrets_mode == "none":
+        out["encrypted_abrp_token"] = None
+        out["abrp_enabled"] = False
+        return out
+    if backup_cipher is None:
+        raise BackupError("Falta el cifrado con contraseña para el modo 'passphrase'.")
+    try:
+        plain_tok = active_cipher.decrypt_str(raw_tok)
+    except DecryptionError as exc:
+        raise BackupError(
+            "No se puede descifrar el token ABRP de CarSettings con la ENCRYPTION_KEY activa."
+        ) from exc
+    out["encrypted_abrp_token"] = backup_cipher.encrypt_str(plain_tok) if plain_tok else None
+    return out
+
+
+def _transform_car_settings_for_import(
+    row_data: dict[str, Any],
+    *,
+    secrets_mode: SecretsMode,
+    target_cipher: SecretCipher,
+    backup_cipher: SecretCipher | None,
+) -> dict[str, Any]:
+    out = dict(row_data)
+    raw_tok = out.get("encrypted_abrp_token")
+    if not raw_tok:
+        return out
+    if secrets_mode == "none":
+        out["encrypted_abrp_token"] = None
+        out["abrp_enabled"] = False
+        return out
+    if secrets_mode == "raw":
+        try:
+            target_cipher.decrypt_str(raw_tok)
+        except DecryptionError as exc:
+            raise BackupError(
+                "El backup usa secrets_mode='raw' y la ENCRYPTION_KEY actual no puede "
+                "descifrar el token ABRP de CarSettings."
+            ) from exc
+        return out
+    if backup_cipher is None:
+        raise BackupError("Falta el cifrado con contraseña para el modo 'passphrase'.")
+    try:
+        plain_tok = backup_cipher.decrypt_str(raw_tok)
+    except DecryptionError as exc:
+        raise BackupError(
+            "Contraseña de respaldo incorrecta o token ABRP corrupto en CarSettings."
+        ) from exc
+    out["encrypted_abrp_token"] = target_cipher.encrypt_str(plain_tok) if plain_tok else None
+    return out
+
+
 def _validate_secret_options(secrets_mode: SecretsMode, passphrase: str | None) -> None:
     if secrets_mode not in VALID_SECRETS_MODES:
         raise BackupError(f"Modo de secretos no soportado: {secrets_mode!r}")
@@ -426,6 +491,13 @@ async def export_backup_stream(
                     data = _serialize_row(model, row)
                     if model is ZeekrAccount:
                         data = _transform_account_for_export(
+                            data,
+                            secrets_mode=secrets_mode,
+                            active_cipher=cipher,
+                            backup_cipher=backup_cipher,
+                        )
+                    elif model is CarSettings:
+                        data = _transform_car_settings_for_export(
                             data,
                             secrets_mode=secrets_mode,
                             active_cipher=cipher,
@@ -696,6 +768,13 @@ async def import_backup_stream(
                 )
                 if needs_reauth:
                     accounts_requiring_reauth += 1
+            elif model is CarSettings:
+                row_data = _transform_car_settings_for_import(
+                    row_data,
+                    secrets_mode=secrets_mode,
+                    target_cipher=cipher,
+                    backup_cipher=backup_cipher,
+                )
             elif model is Drive:
                 start_pos = row_data.get("start_position_id")
                 end_pos = row_data.get("end_position_id")

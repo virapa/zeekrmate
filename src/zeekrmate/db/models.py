@@ -84,6 +84,9 @@ class CarSettings(Base):
     poll_online_s: Mapped[int] = mapped_column(Integer, default=60, nullable=False)
     poll_active_s: Mapped[int] = mapped_column(Integer, default=20, nullable=False)
     preset_key: Mapped[str] = mapped_column(String(32), default="zeekr_7x_lr", nullable=False)
+    abrp_enabled: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    encrypted_abrp_token: Mapped[str | None] = mapped_column(Text, nullable=True)
+    abrp_send_location: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
 
     car: Mapped[Car | None] = relationship(back_populates="settings", uselist=False, lazy="raise")
 

@@ -11,6 +11,7 @@ import structlog
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from zeekrmate.abrp.publisher import AbrpPublisher
 from zeekrmate.config import AppConfig
 from zeekrmate.db.models import Car, CarSettings, ZeekrAccount, as_utc
 from zeekrmate.engine.reconciler import JourneyReconciler
@@ -66,6 +67,7 @@ class PollingOrchestrator:
         cipher: SecretCipher,
         geocoder: NominatimGeocoder | None = None,
         publisher: TelemetryPublisher | None = None,
+        abrp_publisher: AbrpPublisher | None = None,
         client_factory: Any = None,
     ) -> None:
         self.session_factory = session_factory
@@ -73,6 +75,7 @@ class PollingOrchestrator:
         self.cipher = cipher
         self.geocoder = geocoder or NominatimGeocoder(base_url=config.nominatim_url)
         self.publisher = publisher
+        self.abrp_publisher = abrp_publisher
         self._client_factory = client_factory
 
         self.tracker = VehicleStateTracker(
@@ -141,6 +144,8 @@ class PollingOrchestrator:
         self._paused_cars.clear()
         self._last_reconcile.clear()
         self.tracker.runtimes.clear()
+        if self.abrp_publisher is not None:
+            self.abrp_publisher.reset_car_state()
 
     async def start(self) -> None:
         """Start background polling tasks for all enabled accounts."""
@@ -161,6 +166,8 @@ class PollingOrchestrator:
         if tasks:
             await asyncio.gather(*tasks, return_exceptions=True)
         await self.geocoder.aclose()
+        if self.abrp_publisher is not None:
+            await self.abrp_publisher.aclose()
 
     async def reload_accounts(self) -> None:
         """Reconcile active worker tasks against enabled ZeekrAccount rows."""
@@ -642,6 +649,23 @@ class PollingOrchestrator:
                     healthy=True,
                     state_since=rt.state_since,
                 )
+
+            if self.abrp_publisher is not None:
+                try:
+                    await self.abrp_publisher.publish_car_update(
+                        car=car_row,
+                        car_settings=cfg_row,
+                        snapshot=snapshot,
+                        charging=charging_snap,
+                        state_name=state_name,
+                        speed_kmh=rt.last_speed_kmh,
+                    )
+                except Exception as abrp_exc:
+                    logger.warning(
+                        "abrp_publish_unexpected_error",
+                        car_id=car.id,
+                        err=redact_sensitive_text(abrp_exc),
+                    )
 
             min_interval = min(
                 min_interval, self.tracker.recommended_poll_seconds(state_name, cfg_row)

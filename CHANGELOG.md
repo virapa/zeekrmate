@@ -5,6 +5,15 @@ All notable changes to **ZeekrMate** will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.3.0] - 2026-12-29
+
+### Added
+- **A Better Routeplanner (ABRP) live telemetry integration (`zeekrmate.abrp`):**
+  - Per-vehicle live push to Iternio's `/1/tlm/send` API (`soc`, `utc`, `is_charging`, `is_dcfc`, `is_parked`, charging `power`, 800V DC pack `voltage`/`current`, `speed`, `est_battery_range`, `odometer`, `ext_temp`, `cabin_temp`, and optional GPS `lat`/`lon` privacy filter).
+  - Encrypted-at-rest ABRP User Token storage (`car_settings.encrypted_abrp_token` via `0005_abrp_integration` Alembic migration) with full support in portable `.zeekrmate.jsonl.gz` backups (`passphrase`, `raw`, and `none` modes).
+  - Per-vehicle ABRP configuration and **Test ABRP push** button (`/settings/car/{id}/abrp-test`) plus global **ABRP Live Telemetry** status counter in `/settings` (`en` and `es`), with optional `ABRP_API_KEY` environment override.
+- **Docker — Grafana healthcheck:** Added HTTP `HEALTHCHECK` (`/api/health`) to `grafana/Dockerfile`.
+
 ## [0.2.0] - 2026-12-24
 
 ### Added
@@ -23,5 +32,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - TeslaMate-compatible `/api/v1/*` endpoints and MQTT + Home Assistant Auto-Discovery bridge.
   - 15 pre-provisioned Grafana dashboards and multi-architecture (`linux/amd64`, `linux/arm64`) Docker images on GHCR.
 
+[0.3.0]: https://github.com/virapa/zeekrmate/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/virapa/zeekrmate/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/virapa/zeekrmate/releases/tag/v0.1.0

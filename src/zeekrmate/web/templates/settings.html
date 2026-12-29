@@ -79,6 +79,12 @@
         <span class="text-slate-600 dark:text-slate-400">{{ t('settings.published_topics') }}</span>
         <span class="text-slate-900 dark:text-white">{{ mqtt_stats.published_topics }}</span>
       </div>
+      <div class="flex justify-between py-2 border-b border-slate-200 dark:border-slate-800">
+        <span class="text-slate-600 dark:text-slate-400">{{ t('settings.abrp_integration') }}</span>
+        <span class="font-medium {% if abrp_active_cars > 0 %}text-emerald-700 dark:text-emerald-300{% else %}text-slate-500 dark:text-slate-400{% endif %}">
+          {% if abrp_active_cars > 0 %}{{ t('settings.abrp_status_summary', cars=abrp_active_cars, sent=abrp_stats.sent_count) }}{% else %}{{ t('settings.inactive') }}{% endif %}
+        </span>
+      </div>
       <div class="flex justify-between py-2">
         <span class="text-slate-600 dark:text-slate-400">{{ t('settings.registered_accounts') }}</span>
         <span class="text-slate-900 dark:text-white">{{ accounts|length }}</span>
@@ -164,7 +170,74 @@
           <span>{{ t('settings.lfp_battery') }}</span>
         </label>
       </div>
-      <button type="submit" class="px-4 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-semibold">{{ t('settings.save_car') }}</button>
+
+      {% set car_abrp = abrp_stats.by_car.get(car.id) if abrp_stats and abrp_stats.by_car else None %}
+      <div class="pt-4 border-t border-slate-200 dark:border-slate-800 space-y-3">
+        <input type="hidden" name="abrp_form_submitted" value="1" />
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <div class="text-sm font-semibold text-slate-900 dark:text-white">{{ t('settings.abrp_heading') }}</div>
+            <p class="text-xs text-slate-600 dark:text-slate-400">{{ t('settings.abrp_help') }}</p>
+          </div>
+          {% if ccfg.encrypted_abrp_token %}
+          <span class="px-2 py-0.5 rounded-full text-xs {% if ccfg.abrp_enabled %}bg-emerald-500/15 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300{% else %}bg-slate-200 text-slate-700 dark:bg-slate-700 dark:text-slate-300{% endif %}">
+            {{ t('settings.abrp_token_saved') }}
+          </span>
+          {% endif %}
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 items-start">
+          <div>
+            <label class="block text-xs text-slate-600 dark:text-slate-400 mb-1">{{ t('settings.abrp_token_label') }}</label>
+            <input
+              name="abrp_token"
+              type="password"
+              autocomplete="new-password"
+              data-has-saved-token="{{ '1' if ccfg.encrypted_abrp_token else '0' }}"
+              placeholder="{{ t('settings.abrp_token_keep_hint') if ccfg.encrypted_abrp_token else t('settings.abrp_token_placeholder') }}"
+              class="abrp-token-input w-full rounded bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 px-2.5 py-1.5 text-slate-900 dark:text-white font-mono text-xs"
+            />
+          </div>
+          <div class="flex flex-col gap-2 sm:pt-5">
+            <label class="flex items-center gap-2 text-xs font-medium text-slate-900 dark:text-white">
+              <input type="checkbox" name="abrp_enabled" value="1" class="abrp-enable-cb" {% if ccfg.abrp_enabled %}checked{% endif %} />
+              <span>{{ t('settings.abrp_enable') }}</span>
+            </label>
+            <label class="abrp-loc-label flex items-start gap-2 pl-5 text-xs text-slate-600 dark:text-slate-400 transition-opacity">
+              <input type="checkbox" name="abrp_send_location" value="1" class="mt-0.5" {% if ccfg.abrp_send_location %}checked{% endif %} />
+              <span>{{ t('settings.abrp_send_location') }}</span>
+            </label>
+            {% if ccfg.encrypted_abrp_token %}
+            <label class="flex items-center gap-2 text-xs text-rose-700 dark:text-rose-300 pt-1">
+              <input type="checkbox" name="clear_abrp_token" value="1" />
+              <span>{{ t('settings.abrp_clear_token') }}</span>
+            </label>
+            {% endif %}
+          </div>
+        </div>
+
+        {% if car_abrp and (car_abrp.last_sent_at or car_abrp.last_error) %}
+        <div class="text-xs {% if car_abrp.last_ok %}text-emerald-700 dark:text-emerald-300{% else %}text-rose-700 dark:text-rose-300{% endif %}">
+          {% if car_abrp.last_ok and car_abrp.last_sent_at %}
+            {{ t('settings.abrp_last_sent_ok', ts=car_abrp.last_sent_at.strftime('%Y-%m-%d %H:%M:%S UTC'), count=car_abrp.sent_count) }}
+          {% elif car_abrp.last_error %}
+            {{ t('settings.abrp_last_error', error=car_abrp.last_error) }}
+          {% endif %}
+        </div>
+        {% endif %}
+      </div>
+
+      <div class="flex flex-wrap items-center gap-3">
+        <button type="submit" class="px-4 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-semibold">{{ t('settings.save_car') }}</button>
+        <button
+          type="submit"
+          formaction="/settings/car/{{ car.id }}/abrp-test"
+          formmethod="post"
+          class="px-3.5 py-2 rounded-lg bg-slate-200 hover:bg-slate-300 text-slate-900 dark:bg-slate-800 dark:hover:bg-slate-700 dark:text-white text-xs font-medium"
+        >
+          {{ t('settings.abrp_test_button') }}
+        </button>
+      </div>
     </form>
   </div>
   {% endfor %}
@@ -326,6 +399,28 @@
       }
     });
   }
+
+  document.querySelectorAll("form[action^='/settings/car/']").forEach((form) => {
+    const tokenInput = form.querySelector(".abrp-token-input");
+    const enableCb = form.querySelector(".abrp-enable-cb");
+    const locLabel = form.querySelector(".abrp-loc-label");
+    if (!enableCb) return;
+    const syncAbrpUi = () => {
+      if (locLabel) {
+        locLabel.classList.toggle("opacity-50", !enableCb.checked);
+      }
+    };
+    enableCb.addEventListener("change", syncAbrpUi);
+    if (tokenInput && tokenInput.dataset.hasSavedToken !== "1") {
+      tokenInput.addEventListener("input", () => {
+        if (tokenInput.value.trim()) {
+          enableCb.checked = true;
+          syncAbrpUi();
+        }
+      });
+    }
+    syncAbrpUi();
+  });
 })();
 </script>
 {% endblock %}

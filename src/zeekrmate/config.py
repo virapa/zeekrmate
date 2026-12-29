@@ -19,6 +19,7 @@ INSECURE_ENCRYPTION_KEYS = frozenset(
     }
 )
 MIN_ENCRYPTION_KEY_LENGTH = 16
+DEFAULT_ABRP_API_KEY = "32b2162f-9599-4647-8139-66e9f9528370"
 
 
 def is_weak_encryption_key(key: str) -> bool:
@@ -76,6 +77,11 @@ class AppConfig(BaseSettings):
     enable_worker: bool = True
     nominatim_url: str = "https://nominatim.openstreetmap.org"
 
+    abrp_api_url: str = "https://api.iternio.com/1/tlm/send"
+    abrp_api_key: str = DEFAULT_ABRP_API_KEY
+    abrp_timeout_s: float = 10.0
+    abrp_idle_interval_s: int = 300
+
     web_auth_enabled: bool = True
     web_auth_username: str = ""
     web_auth_password: str = ""
@@ -93,6 +99,11 @@ class AppConfig(BaseSettings):
     def web_api_token(self) -> str:
         """Backward-compatible alias for api_token."""
         return self.api_token
+
+    @property
+    def resolved_abrp_api_key(self) -> str:
+        """Return configured ABRP telemetry API key or the default open telemetry key."""
+        return self.abrp_api_key.strip() or DEFAULT_ABRP_API_KEY
 
     @property
     def resolved_database_url(self) -> str:
