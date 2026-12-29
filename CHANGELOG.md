@@ -5,6 +5,11 @@ All notable changes to **ZeekrMate** will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.3.1] - 2026-12-29
+
+### Added
+- **ABRP — Parked state/SOC-change-only mode (`0006_abrp_idle_only_on_change`):** Added per-vehicle checkbox (`abrp_idle_only_on_change`) in `/settings` (`en` and `es`) to suppress periodic 5-minute idle heartbeats to ABRP while keeping real-time ~20 s updates during driving/charging and immediate pushes whenever vehicle state or battery SOC changes.
+
 ## [0.3.0] - 2026-12-29
 
 ### Added
@@ -32,6 +37,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - TeslaMate-compatible `/api/v1/*` endpoints and MQTT + Home Assistant Auto-Discovery bridge.
   - 15 pre-provisioned Grafana dashboards and multi-architecture (`linux/amd64`, `linux/arm64`) Docker images on GHCR.
 
+[0.3.1]: https://github.com/virapa/zeekrmate/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/virapa/zeekrmate/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/virapa/zeekrmate/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/virapa/zeekrmate/releases/tag/v0.1.0

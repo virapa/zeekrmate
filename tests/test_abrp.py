@@ -235,6 +235,33 @@ async def test_abrp_publisher_throttling_auth_and_secret_scrubbing():
             assert sent4 is True
             assert route.call_count == 3
 
+            # 4b. With abrp_idle_only_on_change=True, 600s later with same state & SOC -> skipped
+            car_cfg.abrp_idle_only_on_change = True
+            sent_skip = await pub.publish_car_update(
+                car=car,
+                car_settings=car_cfg,
+                snapshot=_make_snapshot(t0 + timedelta(seconds=940), soc=80),
+                charging=None,
+                state_name="online",
+                speed_kmh=0,
+                now=t0 + timedelta(seconds=940),
+            )
+            assert sent_skip is False
+            assert route.call_count == 3
+
+            # 4c. SOC drops 80 -> 79 while idle -> sent immediately even with idle_only_on_change
+            sent_soc = await pub.publish_car_update(
+                car=car,
+                car_settings=car_cfg,
+                snapshot=_make_snapshot(t0 + timedelta(seconds=960), soc=79),
+                charging=None,
+                state_name="online",
+                speed_kmh=0,
+                now=t0 + timedelta(seconds=960),
+            )
+            assert sent_soc is True
+            assert route.call_count == 4
+
             # 5. Error response containing token & api_key -> scrubbed from stats
             router.post("https://api.iternio.com/1/tlm/send").mock(
                 return_value=httpx.Response(
@@ -394,6 +421,7 @@ async def test_web_settings_abrp_save_keep_clear_and_live_test():
                 data={
                     "name": "Zeekr 7X",
                     "abrp_enabled": "1",
+                    "abrp_idle_only_on_change": "1",
                     "abrp_token": "",
                 },
                 follow_redirects=False,
@@ -404,6 +432,7 @@ async def test_web_settings_abrp_save_keep_clear_and_live_test():
                 assert saved_cs is not None
                 assert saved_cs.abrp_enabled is True
                 assert saved_cs.abrp_send_location is False
+                assert saved_cs.abrp_idle_only_on_change is True
                 assert cipher.decrypt_str(saved_cs.encrypted_abrp_token) == "tok-live-12345"
                 # Raw token must never leak in /settings HTML
                 r_html = await client.get("/settings")

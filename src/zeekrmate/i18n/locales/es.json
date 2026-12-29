@@ -276,6 +276,7 @@
     "abrp_token_saved": "Token configurado",
     "abrp_enable": "Activar sincronización automática con ABRP",
     "abrp_send_location": "Incluir coordenadas GPS (necesario para navegación y consumo en ruta)",
+    "abrp_idle_only_on_change": "En reposo, enviar solo si cambia el estado o la batería (sin reenvío cada 5 min)",
     "abrp_clear_token": "Borrar token guardado",
     "abrp_test_button": "Probar envío ABRP",
     "abrp_token_required": "Introduce un User Token de ABRP antes de activar o probar la integración.",

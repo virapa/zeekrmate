@@ -87,6 +87,7 @@ class CarSettings(Base):
     abrp_enabled: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     encrypted_abrp_token: Mapped[str | None] = mapped_column(Text, nullable=True)
     abrp_send_location: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    abrp_idle_only_on_change: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
 
     car: Mapped[Car | None] = relationship(back_populates="settings", uselist=False, lazy="raise")
 

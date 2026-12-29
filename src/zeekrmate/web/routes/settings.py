@@ -139,6 +139,7 @@ async def update_car_settings(
     enabled: str | None = Form(None),
     abrp_enabled: str | None = Form(None),
     abrp_send_location: str | None = Form(None),
+    abrp_idle_only_on_change: str | None = Form(None),
     abrp_token: str = Form(""),
     clear_abrp_token: str | None = Form(None),
 ) -> RedirectResponse:
@@ -209,6 +210,7 @@ async def update_car_settings(
 
     cfg.abrp_enabled = wants_abrp
     cfg.abrp_send_location = abrp_send_location is not None
+    cfg.abrp_idle_only_on_change = abrp_idle_only_on_change is not None
     await db.commit()
     msg = quote(translate("settings.car_saved", lang=lang))
     return RedirectResponse(

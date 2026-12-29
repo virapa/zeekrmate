@@ -203,9 +203,13 @@
               <input type="checkbox" name="abrp_enabled" value="1" class="abrp-enable-cb" {% if ccfg.abrp_enabled %}checked{% endif %} />
               <span>{{ t('settings.abrp_enable') }}</span>
             </label>
-            <label class="abrp-loc-label flex items-start gap-2 pl-5 text-xs text-slate-600 dark:text-slate-400 transition-opacity">
+            <label class="abrp-sub-label flex items-start gap-2 pl-5 text-xs text-slate-600 dark:text-slate-400 transition-opacity">
               <input type="checkbox" name="abrp_send_location" value="1" class="mt-0.5" {% if ccfg.abrp_send_location %}checked{% endif %} />
               <span>{{ t('settings.abrp_send_location') }}</span>
+            </label>
+            <label class="abrp-sub-label flex items-start gap-2 pl-5 text-xs text-slate-600 dark:text-slate-400 transition-opacity">
+              <input type="checkbox" name="abrp_idle_only_on_change" value="1" class="mt-0.5" {% if ccfg.abrp_idle_only_on_change %}checked{% endif %} />
+              <span>{{ t('settings.abrp_idle_only_on_change') }}</span>
             </label>
             {% if ccfg.encrypted_abrp_token %}
             <label class="flex items-center gap-2 text-xs text-rose-700 dark:text-rose-300 pt-1">
@@ -403,12 +407,10 @@
   document.querySelectorAll("form[action^='/settings/car/']").forEach((form) => {
     const tokenInput = form.querySelector(".abrp-token-input");
     const enableCb = form.querySelector(".abrp-enable-cb");
-    const locLabel = form.querySelector(".abrp-loc-label");
+    const subLabels = form.querySelectorAll(".abrp-sub-label");
     if (!enableCb) return;
     const syncAbrpUi = () => {
-      if (locLabel) {
-        locLabel.classList.toggle("opacity-50", !enableCb.checked);
-      }
+      subLabels.forEach((lbl) => lbl.classList.toggle("opacity-50", !enableCb.checked));
     };
     enableCb.addEventListener("change", syncAbrpUi);
     if (tokenInput && tokenInput.dataset.hasSavedToken !== "1") {

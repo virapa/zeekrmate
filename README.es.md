@@ -90,7 +90,7 @@ ZeekrMate puede enviar telemetría en tiempo real directamente a **A Better Rout
 1. En la app o web de **ABRP**, entra en el perfil de tu Zeekr → **Datos en vivo (Live Data)** → **Generic** → pulsa **Link** y copia el **User Token**.
 2. En **ZeekrMate** → **Ajustes** (`/settings`) → **Ajustes por Vehículo** → **A Better Routeplanner (ABRP)**:
    * Pega tu **User Token de ABRP** (se guarda cifrado en PostgreSQL y se incluye en los backups `.zeekrmate.jsonl.gz`).
-   * Marca **Activar sincronización automática con ABRP** (y mantén marcada **Incluir coordenadas GPS** para navegación y calibración en ruta, o desmárcala si solo quieres sincronizar batería y carga sin ubicación).
+   * Marca **Activar sincronización automática con ABRP** (mantén marcada **Incluir coordenadas GPS** para navegación y calibración en ruta, y marca opcionalmente **En reposo, enviar solo si cambia el estado o la batería** si no quieres reenvíos periódicos cada 5 min con el coche parado).
    * Pulsa **Guardar Vehículo** y, si quieres comprobarlo al instante, **Probar envío ABRP**.
 3. *(Opcional)* ZeekrMate funciona directamente con la clave abierta de telemetría integrada; si generas tu propia *Telemetry API Key* en `https://abetterrouteplanner.com/resources/api`, puedes definirla mediante `ABRP_API_KEY` en `.env`.
 

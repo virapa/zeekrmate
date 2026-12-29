@@ -164,6 +164,7 @@ class AbrpPublisher:
         state_name: str,
         soc: int | None,
         now: datetime,
+        idle_only_on_change: bool = False,
     ) -> bool:
         """Throttle idle/sleeping updates while forwarding active or state-change frames."""
         stats = self._stats.get(car_id)
@@ -177,6 +178,9 @@ class AbrpPublisher:
         # Immediately send when transitioning into parked/online/asleep or when SOC changes
         if stats.last_state != state_name or stats.last_soc != soc:
             return elapsed_s >= _MIN_ACTIVE_INTERVAL_S
+
+        if idle_only_on_change:
+            return False
 
         return elapsed_s >= max(30, self.config.abrp_idle_interval_s)
 
@@ -293,6 +297,7 @@ class AbrpPublisher:
             state_name=state_name,
             soc=snapshot.battery_level,
             now=ts,
+            idle_only_on_change=car_settings.abrp_idle_only_on_change,
         ):
             return False
 
